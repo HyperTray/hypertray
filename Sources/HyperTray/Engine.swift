@@ -3,19 +3,11 @@ import SwiftUI
 import ApplicationServices
 import Darwin
 
-func runProcess(_ executable: String, _ arguments: [String], timeout: TimeInterval = 5, input: String? = nil, maxOutput: Int = 1_048_576, allowNonzeroWithOutput: Bool = false, shouldCancel: () -> Bool = { false }) throws -> String {
-    let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let errorURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+func runProcess(_ executable: String, _ arguments: [String], timeout: TimeInterval = 5, input: String? = nil, maxOutput: Int = 1_048_576, allowNonzeroWithOutput: Bool = false, truncateOutput: Bool = false, shouldCancel: () -> Bool = { false }) throws -> String {
+    let output = try ProcessStream(limit: maxOutput, keepTail: false)
+    let errors = try ProcessStream(limit: 2048, keepTail: true)
     let inputURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: outputURL); try? FileManager.default.removeItem(at: errorURL); try? FileManager.default.removeItem(at: inputURL) }
-    guard FileManager.default.createFile(atPath: outputURL.path, contents: nil, attributes: [.posixPermissions: 0o600]),
-          FileManager.default.createFile(atPath: errorURL.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
-        throw NSError(domain: "HyperTray", code: 4, userInfo: [NSLocalizedDescriptionKey: "Could not prepare command output."])
-    }
-    let outputFile = try FileHandle(forWritingTo: outputURL)
-    defer { try? outputFile.close() }
-    let errorFile = try FileHandle(forWritingTo: errorURL)
-    defer { try? errorFile.close() }
+    defer { if input != nil { try? FileManager.default.removeItem(at: inputURL) } }
     var inputFile: FileHandle?
     defer { try? inputFile?.close() }
     if let input {
@@ -33,11 +25,11 @@ func runProcess(_ executable: String, _ arguments: [String], timeout: TimeInterv
     errorCode = posix_spawnattr_init(&attributes)
     guard errorCode == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errorCode)) }
     defer { posix_spawnattr_destroy(&attributes) }
-    for (source, target) in [(inputFile!.fileDescriptor, STDIN_FILENO), (outputFile.fileDescriptor, STDOUT_FILENO), (errorFile.fileDescriptor, STDERR_FILENO)] {
+    for (source, target) in [(inputFile!.fileDescriptor, STDIN_FILENO), (output.writer, STDOUT_FILENO), (errors.writer, STDERR_FILENO)] {
         errorCode = posix_spawn_file_actions_adddup2(&actions, source, target)
         guard errorCode == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errorCode)) }
     }
-    errorCode = posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETPGROUP))
+    errorCode = posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT))
     guard errorCode == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errorCode)) }
     errorCode = posix_spawnattr_setpgroup(&attributes, 0)
     guard errorCode == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errorCode)) }
@@ -52,34 +44,89 @@ func runProcess(_ executable: String, _ arguments: [String], timeout: TimeInterv
         }
     }
     guard errorCode == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errorCode)) }
+    // Keep the parent writers open until waitpid finishes. This avoids spinning
+    // on POLLHUP if a child closes its output before it exits.
     let deadline = ProcessInfo.processInfo.systemUptime + timeout
     var status: Int32 = 0
-    while true {
-        let waited = waitpid(pid, &status, WNOHANG)
-        if waited == pid { break }
-        if waited < 0 && errno != EINTR { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-        let cancelled = shouldCancel()
-        if cancelled || ProcessInfo.processInfo.systemUptime >= deadline {
-            _ = Darwin.kill(-pid, SIGKILL)
-            while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
-            if cancelled { throw CancellationError() }
-            throw NSError(domain: "HyperTray", code: 2, userInfo: [NSLocalizedDescriptionKey: "Command timed out."])
+    var descriptors = [output.pollDescriptor, errors.pollDescriptor]
+    var buffer = [UInt8](repeating: 0, count: 65536)
+    do {
+        while true {
+            let waited = waitpid(pid, &status, WNOHANG)
+            if waited == pid { break }
+            if waited < 0 && errno != EINTR { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+            if shouldCancel() { throw CancellationError() }
+            if ProcessInfo.processInfo.systemUptime >= deadline {
+                throw NSError(domain: "HyperTray", code: 2, userInfo: [NSLocalizedDescriptionKey: "Command timed out."])
+            }
+            let ready = poll(&descriptors, 2, 25)
+            if ready < 0 && errno != EINTR { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+            if ready > 0 {
+                // Both streams get a turn, even if one is continuously writable.
+                try output.readAvailable(into: &buffer)
+                try errors.readAvailable(into: &buffer)
+            }
         }
-        Thread.sleep(forTimeInterval: 0.05)
+    } catch {
+        _ = Darwin.kill(-pid, SIGKILL)
+        while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
+        throw error
     }
+    // Drain queued bytes without waiting for descendants to close inherited FDs.
+    try output.readAvailable(into: &buffer)
+    try errors.readAvailable(into: &buffer)
     let terminationStatus = (status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f)
-    try outputFile.synchronize()
-    let data = try Data(contentsOf: outputURL)
-    guard data.count <= maxOutput else { throw NSError(domain: "HyperTray", code: 3, userInfo: [NSLocalizedDescriptionKey: "Command output is too large."]) }
+    let data = output.data
+    guard truncateOutput || !output.overflowed else { throw NSError(domain: "HyperTray", code: 3, userInfo: [NSLocalizedDescriptionKey: "Command output is too large."]) }
     let text = String(decoding: data, as: UTF8.self)
     if terminationStatus != 0 && !(allowNonzeroWithOutput && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-        try? errorFile.synchronize()
-        let errorData = (try? Data(contentsOf: errorURL)) ?? Data()
-        let lines = String(decoding: errorData.suffix(2048), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = String(decoding: errors.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         let description = lines.isEmpty ? "Command failed (exit \(terminationStatus))." : "Command failed (exit \(terminationStatus)): \(lines)"
         throw NSError(domain: "HyperTray", code: Int(terminationStatus), userInfo: [NSLocalizedDescriptionKey: description])
     }
     return text
+}
+
+/// Retain a bounded stdout prefix or stderr suffix while draining both pipes.
+private final class ProcessStream {
+    private let pipe = Pipe()
+    private let limit: Int
+    private let keepTail: Bool
+    // Array shifts the remaining bytes in place. Data.removeFirst can keep
+    // growing its backing storage even when the visible suffix stays small.
+    private(set) var data: [UInt8] = []
+    private(set) var overflowed = false
+    private var reader: Int32 { pipe.fileHandleForReading.fileDescriptor }
+    var writer: Int32 { pipe.fileHandleForWriting.fileDescriptor }
+    var pollDescriptor: pollfd { pollfd(fd: reader, events: Int16(POLLIN), revents: 0) }
+
+    init(limit: Int, keepTail: Bool) throws {
+        self.limit = limit
+        self.keepTail = keepTail
+        guard fcntl(reader, F_SETFL, O_NONBLOCK) != -1 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+    }
+
+    func readAvailable(into buffer: inout [UInt8]) throws {
+        // More than a full Darwin pipe, but finite even for a nonstop writer.
+        for _ in 0..<8 {
+            let count = buffer.withUnsafeMutableBytes { Darwin.read(reader, $0.baseAddress, $0.count) }
+            if count == 0 || (count < 0 && errno == EAGAIN) { return }
+            if count < 0 && errno == EINTR { continue }
+            guard count > 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+            let remaining = limit - data.count
+            if count > remaining { overflowed = true }
+            if keepTail {
+                let retained = min(count, limit)
+                if retained == limit { data.removeAll(keepingCapacity: true) }
+                else if retained > remaining { data.removeFirst(retained - remaining) }
+                data.append(contentsOf: buffer[(count - retained)..<count])
+            } else if remaining > 0 {
+                data.append(contentsOf: buffer.prefix(min(count, remaining)))
+            }
+        }
+    }
 }
 
 enum Monitor {

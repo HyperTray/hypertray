@@ -40,6 +40,26 @@ Add a `menu` object to show more when someone clicks the item. For example:
 
 `menu.text` and `menu.items` are optional. Each row has a `title` and optional `detail`, `icon`, and ISO 8601 `timestamp`. Recent timestamps appear as relative time, and older timestamps appear as a date. The menu displays up to 30 rows in the order supplied. The menu bar still uses the top-level `text` and `icon`.
 
+HyperTray displays the rows from the latest run. To keep a log across runs, save the samples in your script and include them in each response. The [disk history example](examples/disk-history.sh) keeps the last five readings. See [history fields and timestamps](docs/script-menu-actions.md#show-a-history-of-recent-events).
+
+### Script menu actions
+
+To put a button above the history, include its ID and label in the monitor’s output. Buttons also work without history.
+
+```json
+{"text":"Demo","menu":{"actions":[{"id":"stamp","title":"Record current time"}]}}
+```
+
+In **Custom Script → Menu actions**, enter `stamp`, click **Choose script…**, select a trusted Bash file and save. Alternatively, add this field to that monitor in `automations.json`, using your own absolute path:
+
+```json
+"scriptActions": {"stamp": "/Users/you/HyperTrayScripts/stamp.sh"}
+```
+
+Only configured IDs appear. A click runs the selected file with Bash. Use files you trust and keep them in a directory you control. The button shows progress, success or a short error. For a custom success message, print `status: Backup complete` on the first line and exit with code 0.
+
+See the [setup guide, output limits and troubleshooting](docs/script-menu-actions.md) or [try six working examples](docs/script-menu-actions.md#try-the-demo).
+
 ## Get HyperTray
 
 Download the ZIP from [GitHub Releases](https://github.com/alikhil/hypertray/releases), unzip it, and move HyperTray to Applications. Requires macOS 13 or later.

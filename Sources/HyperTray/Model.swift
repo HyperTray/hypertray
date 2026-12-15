@@ -24,6 +24,7 @@ struct Automation: Codable, Identifiable, Equatable {
     var appName = ""
     var badgeCounter = true
     var scriptPath = ""
+    var scriptActions: [String: String]?
     init(kind: Kind) {
         self.kind = kind; self.name = kind.label; self.icon = "circle"
         switch kind { case .usb, .notifications: interval = 4; case .ping: interval = 15; case .sites: interval = 30; case .script: interval = 60 }
@@ -37,20 +38,19 @@ struct ScriptOutput: Decodable, Equatable {
     enum CodingKeys: String, CodingKey { case icon, text, menu; case iconColor = "icon_color" }
     static func parse(_ data: Data) throws -> ScriptOutput {
         var output = try JSONDecoder().decode(Self.self, from: data)
-        output.icon = output.icon?.trimmingCharacters(in: .whitespacesAndNewlines)
-        output.text = output.text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        output.icon = ScriptMenuContent.clean(output.icon, limit: 80)
+        output.text = ScriptMenuContent.clean(output.text, limit: 10)
         guard !(output.icon ?? "").isEmpty || !(output.text ?? "").isEmpty else { throw NSError(domain: "HyperTray", code: 1, userInfo: [NSLocalizedDescriptionKey: "Set at least an icon or text."]) }
-        if let text = output.text { output.text = String(text.prefix(10)) }
         output.iconColor = output.iconColor.flatMap(normalizeScriptColor)
         if var menu = output.menu {
-            menu.text = ScriptMenuContent.clean(menu.text, limit: 600)
+            menu.text = ScriptMenuContent.clean(menu.text, limit: 600, multiline: true)
             menu.items = Array((menu.items ?? []).lazy.compactMap { item -> ScriptMenuContent.Item? in
                 guard let title = ScriptMenuContent.clean(item.title, limit: 100) else { return nil }
                 return .init(title: title, detail: ScriptMenuContent.clean(item.detail, limit: 240),
                              icon: ScriptMenuContent.clean(item.icon, limit: 80),
                              timestamp: ScriptMenuContent.clean(item.timestamp, limit: 40))
             }.prefix(30))
-            output.menu = menu.text == nil && menu.items?.isEmpty != false ? nil : menu
+            output.menu = menu.text == nil && menu.items?.isEmpty != false && menu.actions.isEmpty ? nil : menu
         }
         return output
     }
@@ -63,12 +63,61 @@ struct ScriptMenuContent: Decodable, Equatable {
         var timestamp: String? = nil
     }
 
+    struct Action: Decodable, Equatable {
+        let id: String
+        let title: String
+
+        static func validID(_ id: String) -> Bool {
+            id.wholeMatch(of: #/[A-Za-z0-9_-]{1,64}/#) != nil
+        }
+    }
+
     var text: String?
     var items: [Item]?
+    let actions: [Action]
 
-    fileprivate static func clean(_ text: String?, limit: Int) -> String? {
-        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-        return String(text.prefix(limit))
+    private enum CodingKeys: CodingKey { case text, items, actions }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        text = try fields.decodeIfPresent(String.self, forKey: .text)
+        items = try fields.decodeIfPresent([Item].self, forKey: .items)
+        // Bad optional buttons must not hide a valid status or its history.
+        var buttons: [Action] = []
+        if var list = try? fields.nestedUnkeyedContainer(forKey: .actions) {
+            while !list.isAtEnd && buttons.count < 8 {
+                let entry = try list.superDecoder()
+                guard let action = try? Action(from: entry), Action.validID(action.id),
+                      !buttons.contains(where: { $0.id == action.id }),
+                      let title = Self.clean(action.title, limit: 60) else { continue }
+                buttons.append(Action(id: action.id, title: title))
+            }
+        }
+        actions = buttons
+    }
+
+    static func clean(_ input: String?, limit: Int, multiline: Bool = false) -> String? {
+        guard let input else { return nil }
+        // A single visible character may contain thousands of combining marks.
+        // Bound work before asking Swift or AppKit to lay out grapheme clusters.
+        var text = String(input.unicodeScalars.drop(while: { $0.properties.isWhitespace }).prefix(limit * 16))
+        if text.contains("\u{1B}") {
+            text = text.replacingOccurrences(of: #"\x1B\[[0-?]*[ -/]*[@-~]"#, with: "", options: .regularExpression)
+        }
+        var result = ""
+        for scalar in text.unicodeScalars {
+            if multiline && scalar == "\n" {
+                result.append("\n")
+            } else if scalar.properties.isBidiControl || scalar.properties.generalCategory == .control ||
+                        scalar == "\u{2028}" || scalar == "\u{2029}" {
+                result.append(" ")
+            } else {
+                result.unicodeScalars.append(scalar)
+            }
+        }
+        let trimmed = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return String(trimmed.prefix(limit).map { $0.unicodeScalars.count > 16 ? "�" : $0 })
     }
 }
 func normalizeScriptColor(_ color: String) -> String? {

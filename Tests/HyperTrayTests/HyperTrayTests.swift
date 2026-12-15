@@ -492,6 +492,8 @@ final class HyperTrayTests: XCTestCase {
         let examples = try JSONDecoder().decode([Automation].self, from: Data(prompt[start.lowerBound...prompt.index(after: end.lowerBound)].utf8))
         XCTAssertEqual(examples.map(\.kind), [.ping, .sites, .usb, .script])
         XCTAssertTrue(prompt.contains(".automations.lock"))
+        XCTAssertTrue(prompt.contains("menu.actions"))
+        XCTAssertTrue(examples.last?.scriptActions?["stamp"]?.hasSuffix("/HyperTrayScripts/stamp.sh") == true)
     }
     func testFailedConfigurationWriteCanBeRetried() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
