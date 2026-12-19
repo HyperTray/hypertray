@@ -143,6 +143,7 @@ struct EditorView: View {
     @State private var siteRows: [SiteRow]
     @State private var validationMessage: String?
     @State private var availableUSB: [USBDevice] = []
+    @State private var actionID = ""
     @State private var usbError = ""
     init(automation: Automation, result: ResultState?, isNew: Bool, save: @escaping (Automation, Automation) -> Bool, back: @escaping () -> Void, delete: @escaping () -> Void) {
         self.automation = automation; self.result = result; self.isNew = isNew; self.save = save; self.back = back; self.delete = delete; _draft = State(initialValue: automation); _original = State(initialValue: automation); _siteRows = State(initialValue: automation.sites.components(separatedBy: .newlines).filter { !$0.isEmpty }.map { SiteRow(value: $0) })
@@ -368,6 +369,34 @@ struct EditorView: View {
                     }
                     Divider()
                     settingRow("Run every", subtitle: "How often to run the script. Minimum 30 seconds.") { HStack { TextField("Interval", value: $draft.interval, format: .number).textFieldStyle(.roundedBorder).frame(width: 90); Text("seconds").foregroundStyle(.secondary) } }
+                }
+            }
+            section("Menu actions", subtitle: "Only link Bash files you trust. Use the same ID in menu.actions.") {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach((draft.scriptActions ?? [:]).keys.sorted(), id: \.self) { id in
+                        HStack {
+                            Text(id).fontWeight(.medium)
+                            Text(draft.scriptActions?[id] ?? "").lineLimit(1).truncationMode(.middle)
+                                .foregroundStyle(.secondary).textSelection(.enabled)
+                            Spacer()
+                            Button("Remove") { draft.scriptActions?.removeValue(forKey: id) }
+                        }
+                    }
+                    HStack {
+                        TextField("Action ID", text: $actionID).textFieldStyle(.roundedBorder)
+                        Button("Choose script…") {
+                            let panel = NSOpenPanel()
+                            panel.canChooseDirectories = false
+                            guard panel.runModal() == .OK, let url = panel.url else { return }
+                            var paths = draft.scriptActions ?? [:]
+                            paths[actionID] = url.path
+                            draft.scriptActions = paths
+                            actionID = ""
+                        }
+                        .disabled(!ScriptMenuContent.Action.validID(actionID) || draft.scriptActions?[actionID] != nil)
+                    }
+                    Text("Use a unique ID of 1–64 letters (A–Z, a–z), digits, underscores or hyphens.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }

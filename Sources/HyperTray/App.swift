@@ -11,6 +11,7 @@ import Sparkle
     private var items: [UUID: NSStatusItem] = [:]
     private var popoverHandlers: [UUID: StatusPopoverHandler] = [:]
     private var statusMenus: [UUID: MonitorStatusMenuProvider] = [:]
+    fileprivate var scriptActions: [UUID: ScriptActions] = [:]
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private var scheduled: [UUID: Automation] = [:]
     private var retiring: [UUID: Task<Void, Never>] = [:]
@@ -79,6 +80,8 @@ import Sparkle
         for automation in automations where automation.enabled { desired[automation.id] = automation }
         let diff = ScheduleDiff(current: scheduled, desired: desired)
         for id in diff.removed.union(diff.changed) {
+            // Manual refresh clears scheduled first and keeps in-flight actions.
+            if scheduled[id] != nil { scriptActions.removeValue(forKey: id)?.invalidate() }
             retireMonitor(id)
             popoverHandlers.removeValue(forKey: id)?.popover.close()
             statusMenus.removeValue(forKey: id)
@@ -91,6 +94,9 @@ import Sparkle
             // A duplicate ID in a damaged store cannot start two monitors.
             guard scheduled[id] == nil, desired[id] == automation else { continue }
             scheduled[id] = automation
+            if automation.kind == .script, scriptActions[id] == nil {
+                scriptActions[id] = ScriptActions(paths: automation.scriptActions ?? [:])
+            }
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength); items[id] = item
             if automation.kind == .usb || automation.kind == .script {
                 let provider = MonitorStatusMenuProvider(store: self, id: id)
@@ -116,6 +122,7 @@ import Sparkle
                     let worker = Task.detached { await Monitor.check(automation) }
                     let result = await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
                     guard !Task.isCancelled, let self else { return }
+                    self.scriptActions[id]?.update(result.scriptMenu?.actions ?? [])
                     self.results[id] = result
                     if automation.kind == .ping { self.history.recordPing(host: automation.host, milliseconds: result.pingMilliseconds, probeID: result.pingProbeID) }
                     if automation.kind == .sites { self.history.recordSites(result.siteChecks) }
@@ -206,7 +213,7 @@ import Sparkle
         guard let store, let automation = store.automations.first(where: { $0.id == id }) else { return }
 
         if automation.kind == .script {
-            Self.scriptItems(automation: automation, result: store.results[id]).forEach { menu.addItem($0) }
+            Self.scriptItems(automation: automation, result: store.results[id], actions: store.scriptActions[id]).forEach { menu.addItem($0) }
         } else {
             addUSBCard(to: menu, store: store, automation: automation)
         }
@@ -233,12 +240,20 @@ import Sparkle
         menu.addItem(card)
     }
 
-    static func scriptItems(automation: Automation, result: ResultState?) -> [NSMenuItem] {
+    static func scriptItems(automation: Automation, result: ResultState?, actions: ScriptActions? = nil) -> [NSMenuItem] {
         let content = result?.scriptMenu
         let summary = result?.summary ?? (automation.scriptPath.isEmpty ? "No script selected" : "Waiting for first run…")
         var items = [hostedItem(title: automation.name, view: ScriptMenuHeader(
             name: automation.name, summary: content == nil ? summary : content?.text
         ))]
+        if let actions {
+            for action in actions.available {
+                items.append(hostedItem(title: action.title, view: ScriptActionButton(actions: actions, action: action)))
+            }
+        }
+        if actions?.available.isEmpty == false, content?.items?.isEmpty == false {
+            items.append(.separator())
+        }
         let openedAt = Date()
         for item in content?.items ?? [] {
             items.append(hostedItem(title: item.title, view: ScriptMenuRow(item: item, openedAt: openedAt)))
@@ -341,6 +356,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updaterController: SPUStandardUpdaterController?
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    @MainActor func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let pending = ScriptActions.cancelAll()
+        guard !pending.isEmpty else { return .terminateNow }
+        Task {
+            for worker in pending { await worker.value }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
     }
