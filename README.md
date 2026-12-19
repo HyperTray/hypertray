@@ -44,6 +44,8 @@ HyperTray displays the rows from the latest run. To keep a log across runs, save
 
 ### Script menu actions
 
+Try the [GitHub Actions monitor](docs/script-menu-actions.md#follow-ci-without-keeping-a-browser-tab-open) to compare recent builds, open the last failure or copy a run URL.
+
 To put a button above the history, include its ID and label in the monitor’s output. Buttons also work without history.
 
 ```json

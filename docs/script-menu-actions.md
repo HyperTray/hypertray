@@ -2,24 +2,40 @@
 
 A Custom Script monitor can show up to eight buttons above its history. Each click runs a separate local Bash file. The monitor still runs on its usual schedule. Existing monitors work without any changes.
 
-<img src="images/script-actions.png" width="336" alt="Report exports menu with two actions, a free-space result and three timestamped exports">
+<img src="images/script-actions.png" width="336" alt="GitHub Actions runs for uv with buttons to open a failure and copy a run link">
 
 ## Show a history of recent events
 
 Since HyperTray 1.1.0, a scheduled script can include a summary in `menu.text` and an ordered list in `menu.items`. Either can appear alone. The menu bar still shows the top-level `text` and `icon`. History works without any buttons.
 
-<img src="images/script-history.png" width="336" alt="Three exports with filenames, sizes and relative timestamps in the script menu">
+<img src="images/script-history.png" width="336" alt="Three GitHub Actions runs with branch names, statuses and start times">
 
 ```json
 {
-  "text": "2 runs",
   "menu": {
-    "text": "Recent exports",
     "items": [
-      {"title": "Sales report", "detail": "sales.csv · 248 KB", "icon": "file-spreadsheet", "timestamp": "2026-12-15T11:55:00Z"},
-      {"title": "Orders report", "detail": "orders.csv · 512 KB", "icon": "shopping-bag", "timestamp": "2026-12-15T11:00:00Z"}
-    ]
-  }
+      {
+        "detail": "main",
+        "icon": "clock",
+        "timestamp": "2026-12-19T20:07:01Z",
+        "title": "#57802 · Running"
+      },
+      {
+        "detail": "charlie/pep440-max-order",
+        "icon": "circle-check",
+        "timestamp": "2026-12-19T20:01:44Z",
+        "title": "#57801 · Passed"
+      },
+      {
+        "detail": "charlie/wsl1-cache-hardlinks",
+        "icon": "circle-check",
+        "timestamp": "2026-12-19T20:00:50Z",
+        "title": "#57800 · Passed"
+      }
+    ],
+    "text": "Latest workflow runs"
+  },
+  "text": "Running"
 }
 ```
 
@@ -33,6 +49,28 @@ Each run replaces the previous list. Return up to 30 rows in the order you want 
 | `timestamp` | Optional ISO 8601 date and time with zone. Fractional seconds are accepted. Times less than seven days away appear relative to when the menu opened. Older entries show a calendar date. Invalid timestamps leave the time label blank. |
 
 To try a persistent log, copy [disk-history.sh](../examples/disk-history.sh) into a private writable folder, choose it as the monitor and set a 30-second interval. Each run adds a free-space reading at the top and keeps the latest five in `disk-history.tsv` beside the script. Reopen the menu after the next check to see a second reading. Delete that file to reset the history. Use a JSON encoder for arbitrary log messages or filenames.
+
+## Follow CI without keeping a browser tab open
+
+The screenshots show real runs of the [uv CI workflow](https://github.com/astral-sh/uv/actions). The latest state appears in your menu bar. Click it to compare branches and see when each run started.
+
+1. Install GitHub CLI, sign in with `gh auth login` and copy the [three Bash files](../examples/github-actions/) to a folder you control.
+2. Select `status.sh` as the monitor. Set a 60-second interval and name it `astral-sh/uv · CI`. The monitor reads the three latest runs from GitHub with `gh run list`. It needs no local history file.
+3. Bind `failed` to `failed.sh` and `copy` to `copy.sh` under **Menu actions** or use the configuration fragment below. Replace the folder with your own absolute path.
+
+```json
+{
+  "scriptPath": "/Users/you/HyperTrayScripts/ci/status.sh",
+  "scriptActions": {
+    "failed": "/Users/you/HyperTrayScripts/ci/failed.sh",
+    "copy": "/Users/you/HyperTrayScripts/ci/copy.sh"
+  }
+}
+```
+
+**Open latest failed run** opens the most recent failure in your browser, even if it is older than the three visible rows. **Copy latest run link** puts the newest run URL on your clipboard, regardless of status. Both query GitHub again when clicked. Neither changes the repository.
+
+For your own project, run `gh workflow list -R OWNER/REPO` and change `repo` and `workflow` in all three files. The scripts look for `gh` in the standard Homebrew directories and on PATH.
 
 ## Add a button
 
