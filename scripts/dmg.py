@@ -1,0 +1,10 @@
+app = defines["app"]
+files = [app]
+symlinks = {"Applications": "/Applications"}
+icon = app + "/Contents/Resources/AppIcon.icns"
+background = defines["background"]
+window_rect = ((220, 160), (640, 380))
+icon_size = 108
+text_size = 14
+icon_locations = {"HyperTray.app": (155, 204), "Applications": (485, 204)}
+format = "UDZO"

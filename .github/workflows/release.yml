@@ -28,6 +28,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Ensure uv is available for DMG packaging
+        run: command -v uvx || brew install uv
+
       - name: Install Developer ID and authenticate with Apple
         env:
           DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}

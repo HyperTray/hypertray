@@ -76,6 +76,15 @@ fi
 unset SPARKLE_KEY
 grep -q 'sparkle:edSignature=' "$RELEASE_DIR/appcast.xml"
 
+# Build outside the appcast directory so Sparkle keeps using the ZIP.
+DMG="$TEMP_ROOT/HyperTray-$VERSION.dmg"
+./scripts/build-dmg.sh "$APP" "$DMG"
+xcrun notarytool submit "$DMG" --wait --timeout 30m "${NOTARY_OPTIONS[@]}" --output-format plist > "$NOTARY_RESULT"
+[[ "$(plutil -extract status raw -o - "$NOTARY_RESULT")" == Accepted ]] || { cat "$NOTARY_RESULT" >&2; exit 1; }
+xcrun stapler staple "$DMG"
+xcrun stapler validate "$DMG"
+codesign --verify --strict "$DMG"
+
 gh release create "$RELEASE_TAG" \
   --target "$(git rev-parse HEAD)" \
   --title "HyperTray $VERSION" \
@@ -83,4 +92,5 @@ gh release create "$RELEASE_TAG" \
   "${DRAFT_OPTIONS[@]}" \
   "$RELEASE_DIR/$ARCHIVE_NAME" \
   "$RELEASE_DIR/$NOTES_NAME" \
+  "$DMG" \
   "$RELEASE_DIR/appcast.xml"

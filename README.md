@@ -4,8 +4,8 @@
 
 See whether your USB gear is connected, whether a server is reachable, or whatever your shell script reports. Each monitor gets its own spot in the menu bar.
 
-[![Build](https://github.com/alikhil/hypertray/actions/workflows/build.yml/badge.svg)](https://github.com/alikhil/hypertray/actions/workflows/build.yml)
-[![macOS 13+](https://img.shields.io/badge/macOS-13%2B-111827)](https://hypertray.app/)
+[![Build](https://github.com/HyperTray/hypertray/actions/workflows/build.yml/badge.svg)](https://github.com/HyperTray/hypertray/actions/workflows/build.yml)
+[![Apple silicon only · macOS 13+](https://img.shields.io/badge/Apple_silicon_only-macOS_13%2B-111827)](https://hypertray.app/)
 [![MIT license](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE)
 
 ![HyperTray showing six example automations and the monitor picker](docs/images/hypertray.png)
@@ -64,7 +64,9 @@ See the [setup guide, output limits and troubleshooting](docs/script-menu-action
 
 ## Get HyperTray
 
-Download the ZIP from [GitHub Releases](https://github.com/alikhil/hypertray/releases), unzip it, and move HyperTray to Applications. Requires macOS 13 or later.
+The prebuilt download requires **an Apple silicon Mac (arm64) and macOS 13 or later**. It won’t run on Intel Macs.
+
+[Download the DMG](https://hypertray.app/), open it, and drag HyperTray to Applications. Launch HyperTray from Applications.
 
 To build from source with Xcode command line tools and Swift 5.9 or later:
 
