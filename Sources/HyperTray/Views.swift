@@ -2,12 +2,6 @@ import SwiftUI
 import AppKit
 import ApplicationServices
 
-private let pageColor = Color(nsColor: NSColor(name: nil) { appearance in
-    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0.06, green: 0.06, blue: 0.06, alpha: 1) : NSColor(srgbRed: 0.98, green: 0.98, blue: 0.98, alpha: 1)
-})
-private let panelColor = Color(nsColor: NSColor(name: nil) { appearance in
-    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0.09, green: 0.09, blue: 0.09, alpha: 1) : .white
-})
 private let palette = ["#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#00C7BE", "#30B0C7", "#32ADE6", "#007AFF", "#5856D6", "#AF52DE", "#FF2D55", "#A2845E", "#8E8E93"]
 
 struct MainView: View {
@@ -15,13 +9,10 @@ struct MainView: View {
     @State private var creation: Automation?
     @State private var browsing = false
     var body: some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: 16)
-            Divider()
-            HStack(spacing: 0) {
-            sidebar.frame(width: 200)
-            Divider()
-            VStack(spacing: 0) {
+        NavigationSplitView {
+            sidebar.navigationSplitViewColumnWidth(min: 190, ideal: 235, max: 320)
+        } detail: {
+            Group {
                 if let draft = creation {
                     EditorView(automation: draft, result: nil, isNew: true, save: { updated, _ in
                         guard store.saveAutomation(updated) else { return false }
@@ -33,12 +24,12 @@ struct MainView: View {
                         store.selected = nil; return true
                     }, back: { store.selected = nil }, delete: { store.delete(id) }).id(id)
                 } else { HomeView(create: { beginCreation($0) }) }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }.background(pageColor)
+        }
+        .navigationSplitViewStyle(.balanced)
         .sheet(isPresented: $browsing) { PluginBrowser() }
         .onChange(of: store.selected) { selection in if selection != nil { creation = nil } }
-        .overlay(alignment: .bottom) { if !store.message.isEmpty { Text(store.message).foregroundStyle(.red).padding().background(.regularMaterial) } }
+        .overlay(alignment: .bottom) { if !store.message.isEmpty { Label(store.message, systemImage: "exclamationmark.triangle.fill").padding(12).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)).padding() } }
     }
     private func sidebarColor(_ automation: Automation) -> Color {
         guard automation.enabled else { return .secondary }
@@ -49,91 +40,240 @@ struct MainView: View {
     }
     private func beginCreation(_ kind: Kind) { store.selected = nil; creation = Automation(kind: kind) }
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: 40)
-            if store.automations.isEmpty {
-                VStack(alignment: .leading, spacing: 4) { Text("No automations").font(.callout.weight(.medium)); Text("Create one to drive a menu-bar icon.").font(.caption).foregroundStyle(.secondary) }.padding(16)
-            }
-            ScrollView {
-                VStack(spacing: 3) {
-                    ForEach(store.automations) { a in
-                        let result = store.results[a.id]
-                        Button { creation = nil; store.selected = a.id } label: {
-                            HStack(alignment: .top, spacing: 10) {
-                                Glyph(name: a.kind == .script ? (result?.icon ?? "terminal") : a.icon, size: 16)
-                                    .foregroundColor(sidebarColor(a))
-                                    .padding(.top, 3)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(a.name)
-                                        .multilineTextAlignment(.leading)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    HStack(spacing: 6) {
-                                        Text(a.kind.shortLabel).foregroundStyle(.secondary).fixedSize()
-                                        if a.enabled {
-                                            Text("·").foregroundStyle(.secondary).accessibilityHidden(true)
-                                            Text(result?.summary ?? result?.detail.components(separatedBy: "\n").first ?? "Waiting")
-                                                .foregroundStyle(.secondary)
-                                        } else {
-                                            Text("Paused")
-                                                .font(.caption2.weight(.medium))
-                                                .fixedSize()
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(.quaternary, in: Capsule())
-                                        }
-                                    }
-                                    .font(.caption)
-                                    .lineLimit(1)
-                                }.frame(maxWidth: .infinity, alignment: .leading)
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 4)
-                                .background(store.selected == a.id ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                        }.buttonStyle(.plain)
-                    }
-                }.padding(10)
-            }
-            Divider()
-            Button { browsing = true } label: {
-                Label("Community Plugins…", systemImage: "puzzlepiece.extension")
-            }.buttonStyle(.plain).padding(14)
-        }.background(panelColor)
-    }
-}
-extension Kind {
-    var shortLabel: String { switch self { case .usb: return "USB"; case .ping: return "Ping"; case .sites: return "Uptime"; case .script: return "Script"; case .notifications: return "Notifications" } }
-    var cardTitle: String { switch self { case .usb: return "USB Device Monitor"; case .ping: return "Ping / Latency"; case .sites: return "Uptime Monitor"; case .script: return "Custom Script"; case .notifications: return "Notifications" } }
-    var description: String { switch self { case .usb: return "Show connected USB devices in your menu bar."; case .ping: return "Monitor a host or service latency. See results at a glance."; case .sites: return "Check if a website or service is up. See results at a glance."; case .script: return "Run your own script and display its JSON output."; case .notifications: return "Mirror an app’s Dock badge in your menu bar." } }
-    var tint: Color { switch self { case .usb: return .green; case .ping: return .cyan; case .sites: return .purple; case .script: return .orange; case .notifications: return .pink } }
-}
-struct HomeView: View {
-    var create: (Kind) -> Void
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 30) {
-                VStack(spacing: 8) {
-                    AnimatedLogo().frame(width: 84, height: 84).clipShape(RoundedRectangle(cornerRadius: 21)).accessibilityLabel("HyperTray")
-                    Text("Create a new automation").font(.system(size: 25, weight: .bold))
-                    Text("A tray automation drives a menu-bar icon from live system status. Choose a type to get started.").foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    ForEach([Kind.usb, .ping, .sites, .script], id: \.self) { kind in
-                        VStack(alignment: .leading, spacing: 12) {
-                            Button { create(kind) } label: {
-                                VStack(alignment: .leading, spacing: 14) {
-                                    HStack { Glyph(name: kind.symbol, size: 20).foregroundStyle(kind.tint).frame(width: 40, height: 40).background(kind.tint.opacity(0.18), in: RoundedRectangle(cornerRadius: 9)); Spacer(); Glyph(name: "chevron-right", size: 16).foregroundStyle(.tertiary) }
-                                    VStack(alignment: .leading, spacing: 3) { Text(kind.cardTitle).font(.headline); Text(kind.description).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                            if kind == .script {
-                                CopySetupPromptButton().padding(10).background(Color.purple.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        VStack(spacing: 0) {
+            // Clicking empty space in the list shouldn't discard an open draft.
+            List(selection: Binding(get: { store.selected }, set: { if let id = $0 { store.selected = id } })) {
+                Section("Automations") {
+                    ForEach(store.automations) { automation in
+                        let result = store.results[automation.id]
+                        let icon = automation.kind == .script ? (result?.icon ?? "terminal") : automation.icon
+                        HStack(spacing: 10) {
+                            Glyph(name: icon, size: 18)
+                                .foregroundColor(sidebarColor(automation))
+                                .frame(width: 24)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(automation.name).fontWeight(.medium).lineLimit(2)
+                                let status = result?.summary ?? result?.detail.components(separatedBy: "\n").first ?? "Waiting"
+                                Text("\(automation.kind.shortLabel) · \(automation.enabled ? status : "Paused")")
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer(minLength: 0)
-                        }.padding(16).frame(maxWidth: .infinity, minHeight: 145, alignment: .topLeading).background(panelColor, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(.primary.opacity(0.12)))
+                            if !automation.enabled {
+                                Image(systemName: "pause.fill").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 5)
+                        .tag(automation.id)
                     }
                 }
-            }.frame(maxWidth: 672).padding(.horizontal, 32).padding(.vertical, 64).frame(maxWidth: .infinity)
+            }
+            .listStyle(.sidebar)
+            .overlay {
+                if store.automations.isEmpty {
+                    VStack(spacing: 6) {
+                        Image(systemName: "menubar.rectangle").font(.largeTitle).foregroundStyle(.tertiary)
+                        Text("No Automations").font(.headline)
+                        Text("Your automations will appear here.").font(.callout).foregroundStyle(.secondary)
+                    }.multilineTextAlignment(.center).padding()
+                }
+            }
+            Button { browsing = true } label: {
+                Label("Community Plugins…", systemImage: "puzzlepiece.extension")
+                    .frame(maxWidth: .infinity)
+            }
+            .controlSize(.large)
+            .padding(12)
         }
     }
 }
+
+extension Kind {
+    var shortLabel: String { switch self { case .usb: return "USB"; case .ping: return "Ping"; case .sites: return "Uptime"; case .script: return "Script"; case .notifications: return "Notifications" } }
+    var cardTitle: String {
+        switch self {
+        case .usb: return "USB Device Monitor"
+        case .ping: return "Ping & Latency"
+        case .sites: return "Uptime Monitor"
+        case .script: return "Custom Script"
+        case .notifications: return "Notifications"
+        }
+    }
+    var description: String {
+        switch self {
+        case .usb: return "Check connected USB devices."
+        case .ping: return "Track network response times."
+        case .sites: return "See which websites are online."
+        case .script: return "Display results from a Bash script."
+        case .notifications: return "Mirror an app’s Dock badge in your menu bar."
+        }
+    }
+    var systemImage: String {
+        switch self {
+        case .usb: return "cable.connector"
+        case .ping: return "waveform.path.ecg"
+        case .sites: return "globe"
+        case .script: return "terminal"
+        case .notifications: return "bell.fill"
+        }
+    }
+    var tint: Color { switch self { case .usb: return .green; case .ping: return .blue; case .sites: return .indigo; case .script: return .orange; case .notifications: return .pink } }
+}
+
+struct HomeView: View {
+    var create: (Kind) -> Void
+    var body: some View {
+        GeometryReader { geometry in
+            let compact = geometry.size.height < 625
+            let logoSize: CGFloat = compact ? 54 : 78
+            ScrollView {
+                VStack(spacing: compact ? 18 : 28) {
+                    VStack(spacing: 8) {
+                        AnimatedLogo()
+                            .frame(width: logoSize, height: logoSize)
+                            .clipShape(RoundedRectangle(cornerRadius: logoSize / 4, style: .continuous))
+                            .shadow(color: .black.opacity(0.15), radius: 5, y: 3)
+                            .accessibilityLabel("HyperTray")
+                            .background {
+                                ZStack {
+                                    Circle().fill(RadialGradient(colors: [.mint.opacity(0.21), .clear], center: .center, startRadius: 0, endRadius: 154))
+                                        .offset(x: -38, y: -16)
+                                    Circle().fill(RadialGradient(colors: [.green.opacity(0.14), .clear], center: .center, startRadius: 0, endRadius: 154))
+                                        .offset(x: 38, y: -16)
+                                }.frame(width: 310, height: 310).allowsHitTesting(false)
+                            }
+                            .padding(.bottom, compact ? 2 : 8)
+                        Text("New Automation").font(.system(size: compact ? 24 : 30, weight: .bold))
+                        Text("Choose what to monitor in your menu bar.").foregroundStyle(.secondary)
+                    }
+                    Grid(horizontalSpacing: 14, verticalSpacing: 14) {
+                        GridRow {
+                            card(.usb)
+                            card(.ping)
+                        }
+                        GridRow {
+                            card(.sites)
+                            card(.script)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    CopySetupPromptButton()
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                }
+                .frame(maxWidth: 620)
+                .padding(compact ? 16 : 28)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+        }
+        .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
+        .toolbarBackground(.hidden, for: .windowToolbar)
+    }
+
+    private func card(_ kind: Kind) -> some View {
+        Button { create(kind) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    AutomationIcon(kind: kind)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.body.bold()).foregroundStyle(.tertiary)
+                }.padding(.bottom, 5)
+                Text(kind.cardTitle).font(.title3.weight(.semibold))
+                Text(kind.description).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 142, alignment: .topLeading)
+            .contentShape(Rectangle())
+        }.buttonStyle(AutomationCardStyle(tint: kind.tint))
+    }
+}
+
+private struct AutomationIcon: View {
+    let kind: Kind
+
+    private var colors: [Color] {
+        switch kind {
+        case .usb: return [.mint, .green, Color(red: 0, green: 0.62, blue: 0.33)]
+        case .ping: return [.cyan, .blue, Color(red: 0.1, green: 0.32, blue: 0.96)]
+        case .sites: return [.purple, .indigo, Color(red: 0.29, green: 0.19, blue: 0.81)]
+        case .script: return [.yellow, .orange, Color(red: 1, green: 0.32, blue: 0.08)]
+        case .notifications: return [.pink, .red]
+        }
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        Image(systemName: kind.systemImage)
+            .font(.system(size: 24, weight: .medium))
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.16), radius: 1, y: 1)
+            .frame(width: 46, height: 46)
+            .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), in: shape)
+            .overlay(shape.strokeBorder(.linearGradient(colors: [.white.opacity(0.55), .clear, .white.opacity(0.15)], startPoint: .top, endPoint: .bottom)))
+            .shadow(color: kind.tint.opacity(0.24), radius: 5, y: 3)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct AutomationCardStyle: ButtonStyle {
+    let tint: Color
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        configuration.label
+            .background {
+                shape.fill(scheme == .dark ? Color.white.opacity(0.065) : .white)
+                    .overlay(shape.fill(.linearGradient(colors: [tint.opacity(hovered ? 0.16 : 0.055), .clear], startPoint: .topLeading, endPoint: .center)))
+                    .overlay(shape.fill(tint.opacity(configuration.isPressed ? 0.16 : 0)))
+                    .overlay(shape.strokeBorder(hovered ? tint.opacity(0.75) : Color.primary.opacity(0.09)))
+                    .shadow(color: .black.opacity(hovered ? 0.09 : 0.04), radius: hovered ? 8 : 3, y: 2)
+            }
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
+            .onHover { hovered = $0 }
+            .animation(.easeOut(duration: 0.15), value: hovered)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
+private struct EditorButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let destructive = configuration.role == .destructive
+        let color = destructive ? Color.red : Color.primary
+        configuration.label
+            .font(.body.weight(.medium))
+            .foregroundStyle(color)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 32)
+            .background(color.opacity(configuration.isPressed ? 0.18 : hovered ? 0.12 : 0.07), in: Capsule())
+            .contentShape(Capsule())
+            .opacity(isEnabled ? 1 : 0.45)
+            .onHover { hovered = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovered)
+    }
+}
+
+struct EditorFieldStyle: TextFieldStyle {
+    @FocusState private var focused: Bool
+
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        configuration
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .padding(.horizontal, 11)
+            .frame(minHeight: 32)
+            .background(Color(nsColor: .textBackgroundColor).opacity(0.75), in: shape)
+            .overlay(shape.strokeBorder(focused ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: focused ? 2 : 1))
+    }
+}
+
 struct EditorView: View {
     @EnvironmentObject private var store: Store
     let automation: Automation
@@ -155,40 +295,82 @@ struct EditorView: View {
         self.automation = automation; self.result = result; self.isNew = isNew; self.save = save; self.back = back; self.delete = delete; _draft = State(initialValue: automation); _original = State(initialValue: automation); _siteRows = State(initialValue: automation.sites.components(separatedBy: .newlines).filter { !$0.isEmpty }.map { SiteRow(value: $0) })
     }
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                Button(action: back) { Glyph(name: "chevron-left", size: 18).padding(7).background(Circle().stroke(.primary.opacity(0.12))) }.buttonStyle(.plain).help("Automations")
-                Text(isNew ? "New Automation" : "Edit Automation").font(.title3.weight(.semibold)); Spacer()
-                Text("Enabled").foregroundStyle(.secondary); Toggle("Enabled", isOn: $draft.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
-                Button("Save") { saveDraft() }.buttonStyle(.bordered).controlSize(.large).clipShape(Capsule()).keyboardShortcut(.defaultAction)
-            }.padding(.horizontal, 20).padding(.vertical, 12)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 30) {
-                    HStack(spacing: 25) {
-                        Glyph(name: previewIcon, size: 78).foregroundColor(previewColor).frame(width: 90, height: 90)
-                        VStack(alignment: .leading, spacing: 7) {
-                            HStack { Glyph(name: draft.kind.symbol, size: 15); Text(draft.kind.shortLabel) }.font(.caption).foregroundStyle(.secondary)
-                            Text(draft.name).font(.title2.bold())
-                            Text(previewSummary).font(.caption.weight(.semibold)).foregroundStyle(previewLevel == .all ? Color.green : (previewLevel == .partial ? Color.orange : Color.secondary)).padding(.horizontal, 8).padding(.vertical, 4).background(.primary.opacity(0.07), in: Capsule())
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                HStack(spacing: 16) {
+                    Glyph(name: previewIcon, size: 36)
+                        .foregroundColor(previewColor)
+                        .frame(width: 60, height: 60)
+                        .background(previewColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label(draft.kind.cardTitle, systemImage: draft.kind.systemImage)
+                            .font(.callout).foregroundStyle(.secondary)
+                        Text(draft.name.isEmpty ? automation.name : draft.name).font(.title.bold())
+                        Text(previewSummary).font(.callout)
+                            .foregroundStyle(previewLevel == .all ? Color.green : (previewLevel == .partial ? Color.orange : Color.secondary))
+                    }
+                }.padding(.vertical, 4)
+                section("General") {
+                    settingRow("Name") {
+                        TextField("Name", text: $draft.name).labelsHidden().frame(maxWidth: 300)
+                    }
+                    if draft.kind == .script, let plugin = draft.plugin {
+                        settingRow(plugin.xbar ? "xbar Plugin" : "Community Plugin", subtitle: plugin.source + " · " + plugin.version) {
+                            Button {
+                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: draft.scriptPath)])
+                            } label: {
+                                Label("Show Files in Finder", systemImage: "folder")
+                            }
                         }
                     }
-                    section("General") {
-                        settingRow("Name") { TextField("Name", text: $draft.name).textFieldStyle(.roundedBorder).controlSize(.large).frame(maxWidth: 220) }
-                        if draft.kind != .script {
-                            Divider()
-                            settingRow("Icon", subtitle: "Glyph shown in the menu bar.") { Button { showIcons = true } label: { HStack { Glyph(name: draft.icon, size: 17); Text("Choose icon…") } }.buttonStyle(.borderless) }
-                            settingRow("On color", subtitle: "Fills the icon as the status becomes active.") { ColorSwatches(value: $draft.color, label: "On color") }
-                            settingRow("Off color", subtitle: "Shown for the unfilled portion.") { ColorSwatches(value: $draft.offColor, label: "Off color") }
+                    if draft.kind != .script {
+                        settingRow("Icon", subtitle: "Shown in the menu bar.") {
+                            Button { showIcons = true } label: {
+                                HStack { Glyph(name: draft.icon, size: 15); Text("Choose Icon…") }
+                            }
+                        }
+                        settingRow("On color", subtitle: "Active portion of the icon.") { ColorSwatches(value: $draft.color, label: "On color") }
+                        settingRow("Off color", subtitle: "Inactive portion of the icon.") { ColorSwatches(value: $draft.offColor, label: "Off color") }
+                    }
+                }
+                configuration
+                if !isNew {
+                    settingRow("Delete Automation", subtitle: "Removes the menu-bar icon and configuration.") {
+                        Button(role: .destructive) { confirmDelete = true } label: {
+                            Label("Delete…", systemImage: "trash")
                         }
                     }
-                    configuration
-                    if !isNew {
-                        section("Danger Zone") {
-                            HStack { VStack(alignment: .leading, spacing: 4) { Text("Delete this automation"); Text("Removes its menu-bar icon and configuration.").font(.caption).foregroundStyle(.secondary) }; Spacer(); Button("Delete", role: .destructive) { confirmDelete = true } }
-                        }
-                    }
-                }.frame(maxWidth: 630, alignment: .leading).padding(32).frame(maxWidth: .infinity)
+                    .padding(.horizontal, 18)
+                }
+            }
+            .buttonStyle(EditorButtonStyle())
+            .textFieldStyle(EditorFieldStyle())
+            .frame(maxWidth: 700, alignment: .leading)
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button(action: back) { Label("Automations", systemImage: "chevron.backward") }
+                    .help("Automations")
+            }
+            ToolbarItem(placement: .navigation) {
+                Text(isNew ? "New Automation" : "Edit Automation").font(.headline).padding(.trailing, 10)
+            }
+            #if compiler(>=6.2)
+            if #available(macOS 26, *) {
+                ToolbarSpacer(.flexible, placement: .primaryAction)
+            }
+            #endif
+            ToolbarItem(placement: .primaryAction) {
+                HStack(spacing: 6) {
+                    Text("Enabled")
+                    Toggle("Enabled", isOn: $draft.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                }.padding(.horizontal, 6)
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Save", action: saveDraft).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
         .task(id: draft.kind) {
@@ -251,29 +433,43 @@ struct EditorView: View {
         _ = save(draft, original)
     }
     private func section<Content: View>(_ title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) { VStack(alignment: .leading, spacing: 4) { Text(title).font(.headline); if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) } }; VStack(spacing: 0, content: content).padding(16).frame(maxWidth: .infinity, alignment: .leading).background(panelColor, in: RoundedRectangle(cornerRadius: 12)) }
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.title3.weight(.semibold))
+                if let subtitle { Text(subtitle).font(.callout).foregroundStyle(.secondary) }
+            }
+            VStack(alignment: .leading, spacing: 20, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+                .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
     }
+
     private func settingRow<Content: View>(_ title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 14) {
-                settingLabel(title, subtitle: subtitle).frame(width: 160, alignment: .leading)
-                Spacer(minLength: 0)
+        let label = VStack(alignment: .leading, spacing: 4) {
+            Text(title).fontWeight(.medium)
+            if let subtitle { Text(subtitle).font(.callout).foregroundStyle(.secondary) }
+        }.fixedSize(horizontal: false, vertical: true)
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 20) {
+                label.frame(minWidth: 128, idealWidth: 160, maxWidth: .infinity, alignment: .leading)
+                content().layoutPriority(1)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                label
                 content()
             }
-            VStack(alignment: .leading, spacing: 10) { settingLabel(title, subtitle: subtitle); content() }.frame(maxWidth: .infinity, alignment: .leading)
-        }.padding(.vertical, 12)
+        }
     }
-    private func settingLabel(_ title: String, subtitle: String?) -> some View {
-        VStack(alignment: .leading, spacing: 4) { Text(title); if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) } }
-    }
+
     @ViewBuilder private var configuration: some View {
         switch draft.kind {
         case .ping:
             section("Ping", subtitle: "Ping a host every \(Int(draft.interval.isFinite ? max(4, min(draft.interval, 86_400)) : 15)) seconds and show its reachability or latency.") {
-                settingRow("Host", subtitle: "A hostname or IP address, e.g. 1.1.1.1 or example.com.") { TextField("1.1.1.1", text: $draft.host).textFieldStyle(.roundedBorder).controlSize(.large).frame(width: 220) }
-                Divider()
+                settingRow("Host", subtitle: "A hostname or IP address, e.g. 1.1.1.1 or example.com.") { TextField("1.1.1.1", text: $draft.host).labelsHidden().frame(width: 220) }
                 settingRow("Mode", subtitle: draft.thresholdMode ? "Light up the icon when latency is under the threshold." : "Show the round-trip time as text in the menu bar.") { Picker("Mode", selection: $draft.thresholdMode) { Text("Show ms").tag(false); Text("Below threshold").tag(true) }.labelsHidden().pickerStyle(.segmented).frame(width: 220) }
-                if draft.thresholdMode { settingRow("Threshold (ms)", subtitle: "Latency at or below this counts as good.") { TextField("Threshold", value: $draft.threshold, format: .number).textFieldStyle(.roundedBorder).frame(width: 100) } }
+                if draft.thresholdMode { settingRow("Threshold (ms)", subtitle: "Latency at or below this counts as good.") { TextField("Threshold", value: $draft.threshold, format: .number).labelsHidden().frame(width: 100) } }
             }
             if !isNew {
                 section("Latency (last 15 minutes)") {
@@ -287,12 +483,12 @@ struct EditorView: View {
                     if siteRows.isEmpty { Text("No sites added").font(.callout.weight(.medium)); Text("Add a website URL to start checking its availability.").font(.caption).foregroundStyle(.secondary) }
                     ForEach($siteRows) { $row in
                         HStack {
-                            Glyph(name: "globe", size: 16).foregroundStyle(.secondary)
-                            TextField("https://example.com", text: $row.value).textFieldStyle(.roundedBorder)
-                            Button { siteRows.removeAll { $0.id == row.id } } label: { Glyph(name: "trash-2", size: 16) }.buttonStyle(.borderless).help("Remove website")
+                            Image(systemName: "globe").foregroundStyle(.secondary)
+                            TextField("https://example.com", text: $row.value).labelsHidden()
+                            Button { siteRows.removeAll { $0.id == row.id } } label: { Image(systemName: "trash") }.buttonStyle(.borderless).help("Remove website")
                         }
                     }
-                    Button { siteRows.append(SiteRow(value: "")) } label: { HStack { Glyph(name: "plus", size: 14); Text("Add Site") } }.disabled(siteRows.count >= SiteInput.maximum)
+                    Button { siteRows.append(SiteRow(value: "")) } label: { Label("Add Site", systemImage: "plus") }.disabled(siteRows.count >= SiteInput.maximum)
                     if siteRows.count >= SiteInput.maximum { Text("Site limit reached.").font(.caption).foregroundStyle(.secondary) }
                 }
             }
@@ -301,7 +497,7 @@ struct EditorView: View {
                     VStack(spacing: 10) {
                         ForEach(checks) { check in
                             HStack {
-                                Glyph(name: "globe", size: 16).foregroundStyle(check.ok ? Color.green : Color.secondary)
+                                Image(systemName: "globe").foregroundStyle(check.ok ? Color.green : Color.secondary)
                                 Text(check.url).lineLimit(1); Spacer()
                                 Text(store.history.availability(url: check.url).map { String(format: "%.1f%%", $0) } ?? "—").monospacedDigit().foregroundStyle(.secondary)
                                 Text(check.ok ? "Up" : "Down").font(.caption.weight(.semibold)).foregroundStyle(check.ok ? Color.green : Color.secondary)
@@ -321,19 +517,19 @@ struct EditorView: View {
                     ForEach(draft.selectedDevices ?? []) { device in
                         let connected = availableUSB.contains { $0.id == device.id }
                         HStack {
-                            Glyph(name: "usb", size: 17).foregroundStyle(connected ? Color.green : Color.secondary)
+                            Image(systemName: "cable.connector").foregroundStyle(connected ? Color.green : Color.secondary)
                             Text(device.name); Spacer()
                             Text(connected ? "Connected" : "Disconnected").font(.caption.weight(.semibold)).foregroundStyle(connected ? Color.green : Color.secondary)
-                            Button { toggleUSB(device, enabled: false) } label: { Glyph(name: "x", size: 15) }.buttonStyle(.borderless).help("Stop monitoring \(device.name)")
+                            Button { toggleUSB(device, enabled: false) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless).help("Stop monitoring \(device.name)")
                         }.padding(.vertical, 6)
                     }
                     ForEach(USBStatus.legacyNames(draft.devices), id: \.self) { name in
                         let connected = availableUSB.contains { $0.name.caseInsensitiveCompare(name) == .orderedSame }
                         HStack {
-                            Glyph(name: "usb", size: 17).foregroundStyle(connected ? Color.green : Color.secondary)
+                            Image(systemName: "cable.connector").foregroundStyle(connected ? Color.green : Color.secondary)
                             Text(name); Spacer()
                             Text(connected ? "Connected" : "Disconnected").font(.caption.weight(.semibold)).foregroundStyle(connected ? Color.green : Color.secondary)
-                            Button { removeLegacyUSB(name) } label: { Glyph(name: "x", size: 15) }.buttonStyle(.borderless).help("Stop monitoring \(name)")
+                            Button { removeLegacyUSB(name) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless).help("Stop monitoring \(name)")
                         }.padding(.vertical, 6)
                     }
                 }
@@ -364,29 +560,42 @@ struct EditorView: View {
             }
         case .notifications:
             section("Notification Settings") {
-                settingRow("Dock app name") { TextField("App name", text: $draft.appName).textFieldStyle(.roundedBorder).frame(width: 220) }
+                settingRow("Dock app name") { TextField("App name", text: $draft.appName).labelsHidden().frame(width: 220) }
                 settingRow("Show badge text") { Toggle("Show badge text", isOn: $draft.badgeCounter).labelsHidden() }
                 Button("Request Accessibility access") { let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary; _ = AXIsProcessTrustedWithOptions(options) }
             }
         case .script:
-            if let plugin = draft.plugin {
-                section(plugin.xbar ? "xbar compatibility" : "Community plugin", subtitle: plugin.source + " · " + plugin.version) {
+            if let plugin = draft.plugin, !plugin.fields.isEmpty {
+                section("Plugin Settings") {
                     PluginFields(fields: Binding(get: { draft.plugin?.fields ?? [] }, set: { draft.plugin?.fields = $0 }))
-                    Button("Show files in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: draft.scriptPath)]) }
                 }
             }
             section("Script") {
-                VStack(alignment: .leading, spacing: 8) {
-                    if draft.plugin == nil {
-                        HStack { Text("Run any bash script on a timer — its JSON output drives the menu bar."); Link("See the scripting docs", destination: URL(string: "https://hypertray.app/docs/scripts")!) }.font(.caption).foregroundStyle(.secondary)
-                        settingRow("Script path", subtitle: "Absolute path to a bash script.") { HStack { TextField("/Users/you/status.sh", text: $draft.scriptPath).textFieldStyle(.roundedBorder); Button("Choose…") { let panel = NSOpenPanel(); panel.canChooseDirectories = false; if panel.runModal() == .OK { draft.scriptPath = panel.url?.path ?? "" } } }.frame(maxWidth: 300) }
-                        Divider()
+                if draft.plugin == nil {
+                    HStack {
+                        Text("Run a Bash script on a timer and show its JSON output in the menu bar.")
+                        Link("Scripting docs", destination: URL(string: "https://hypertray.app/docs/scripts")!)
+                    }.font(.callout).foregroundStyle(.secondary)
+                    settingRow("Script path") {
+                        HStack {
+                            TextField("/Users/you/status.sh", text: $draft.scriptPath).labelsHidden()
+                            Button("Choose…") {
+                                let panel = NSOpenPanel()
+                                panel.canChooseDirectories = false
+                                if panel.runModal() == .OK { draft.scriptPath = panel.url?.path ?? "" }
+                            }
+                        }.frame(maxWidth: 300)
                     }
-                    settingRow("Configure from a prompt", subtitle: "Copy instructions for creating or editing monitors in the configuration file.") {
-                        CopySetupPromptButton()
+                }
+                settingRow("Configure from a prompt", subtitle: "Copy instructions to create or edit monitors.") {
+                    CopySetupPromptButton()
+                }
+                settingRow("Run every", subtitle: "Minimum 30 seconds.") {
+                    HStack(spacing: 8) {
+                        TextField("Interval", value: $draft.interval, format: .number)
+                            .labelsHidden().multilineTextAlignment(.center).monospacedDigit().frame(width: 80)
+                        Text("seconds").foregroundStyle(.secondary)
                     }
-                    Divider()
-                    settingRow("Run every", subtitle: "How often to run the script. Minimum 30 seconds.") { HStack { TextField("Interval", value: $draft.interval, format: .number).textFieldStyle(.roundedBorder).frame(width: 90); Text("seconds").foregroundStyle(.secondary) } }
                 }
             }
             if draft.plugin?.xbar != true {
@@ -402,7 +611,7 @@ struct EditorView: View {
                             }
                         }
                         HStack {
-                            TextField("Action ID", text: $actionID).textFieldStyle(.roundedBorder)
+                            TextField("Action ID", text: $actionID).labelsHidden()
                             Button("Choose script…") {
                                 let panel = NSOpenPanel()
                                 panel.canChooseDirectories = false
@@ -448,14 +657,50 @@ struct ColorSwatches: View {
     @Binding var value: String
     let label: String
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             ForEach(palette, id: \.self) { hex in
-                Button { value = hex } label: { ZStack { Circle().fill(Color(nsColor: NSColor(hex: hex))); if value.uppercased() == hex { Glyph(name: "check", size: 14).foregroundStyle(.white) } }.frame(width: 24, height: 24).overlay(Circle().stroke(value.uppercased() == hex ? Color.white : .clear, lineWidth: 2)) }.buttonStyle(.plain).help(hex)
+                let selected = value.uppercased() == hex
+                let color = Color(nsColor: NSColor(hex: hex))
+                Button { value = hex } label: {
+                    Circle().fill(color).frame(width: 18, height: 18)
+                        .overlay(Circle().strokeBorder(.black.opacity(0.08)))
+                        .overlay {
+                            if selected {
+                                Circle().stroke(color, lineWidth: 1.5).padding(-2)
+                                Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white)
+                                    .shadow(color: .black.opacity(0.4), radius: 1)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(hex)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .help(hex)
             }
-            ColorPicker(label, selection: Binding(get: { Color(nsColor: NSColor(hex: value)) }, set: { color in if let rgb = NSColor(color).usingColorSpace(.sRGB) { value = String(format: "#%02X%02X%02X", Int(rgb.redComponent * 255), Int(rgb.greenComponent * 255), Int(rgb.blueComponent * 255)) } }), supportsOpacity: false).labelsHidden().controlSize(.small).frame(width: 28)
+            ColorPicker(label, selection: Binding(get: { Color(nsColor: NSColor(hex: value)) }, set: { color in if let rgb = NSColor(color).usingColorSpace(.sRGB) { value = String(format: "#%02X%02X%02X", Int(rgb.redComponent * 255), Int(rgb.greenComponent * 255), Int(rgb.blueComponent * 255)) } }), supportsOpacity: false).labelsHidden().controlSize(.small).frame(width: 36).padding(.leading, 6)
         }
     }
 }
+struct LibrarySearchField: View {
+    let title: String
+    @Binding var query: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(title, text: $query).textFieldStyle(.plain)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }.buttonStyle(.plain).accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(.quaternary.opacity(0.5), in: Capsule())
+    }
+}
+
 struct IconPicker: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var selection: String
@@ -464,8 +709,7 @@ struct IconPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Choose Icon").font(.title2.bold())
-            Text("Search the icon library.").foregroundStyle(.secondary)
-            TextField("Search icons…", text: $query).textFieldStyle(.roundedBorder).onSubmit { if let first = filtered.first { choose(first) } }
+            LibrarySearchField(title: "Search icons", query: $query).onSubmit { if let first = filtered.first { choose(first) } }
             ScrollView {
                 if filtered.isEmpty {
                     Text("No icons found.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(20)
@@ -476,7 +720,7 @@ struct IconPicker: View {
                                 HStack(spacing: 12) {
                                     Glyph(name: name, size: 17).accessibilityHidden(true)
                                     Text(name); Spacer()
-                                    if Lucide.canonical(selection) == name { Glyph(name: "check", size: 16).accessibilityHidden(true) }
+                                    if Lucide.canonical(selection) == name { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint).accessibilityHidden(true) }
                                 }.padding(.horizontal, 10).padding(.vertical, 8).contentShape(Rectangle())
                                     .background(Lucide.canonical(selection) == name ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 6))
                             }.buttonStyle(.plain).accessibilityLabel(name)
@@ -484,7 +728,7 @@ struct IconPicker: View {
                     }
                 }
             }
-            HStack { Text("\(filtered.count) icons").font(.caption).foregroundStyle(.secondary); Spacer(); Button("Cancel") { dismiss() } }
+            HStack { Text("\(filtered.count) icons").font(.caption).foregroundStyle(.secondary); Spacer(); Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction) }
         }.padding(20).frame(width: 520, height: 480)
     }
     private func choose(_ name: String) { selection = name; dismiss() }
@@ -498,7 +742,7 @@ struct CopySetupPromptButton: View {
             NSPasteboard.general.clearContents()
             copied = NSPasteboard.general.setString(ConfigurationPrompt.make(file: store.configurationURL), forType: .string)
         } label: {
-            HStack { Glyph(name: copied ? "check" : "copy", size: 16); Text(copied ? "Prompt copied" : "Copy setup prompt").font(.callout.weight(.semibold)); Spacer(minLength: 0) }
-        }.buttonStyle(.plain).foregroundStyle(.purple)
+            Label(copied ? "Prompt Copied" : "Copy Setup Prompt", systemImage: copied ? "checkmark" : "doc.on.doc")
+        }
     }
 }

@@ -343,7 +343,7 @@ extension NSColor { convenience init(hex: String) { let s = hex.trimmingCharacte
     private var colorScheme: ColorScheme? { (AppearanceChoice(rawValue: appearance) ?? .system).colorScheme }
     var body: some Scene {
         WindowGroup("HyperTray") { MainView().environmentObject(store).frame(minWidth: 760, minHeight: 520).preferredColorScheme(colorScheme) }
-            .windowStyle(.hiddenTitleBar)
+            .windowToolbarStyle(.unified(showsTitle: false))
             .defaultSize(width: 1050, height: 740)
             .commands {
                 CommandGroup(replacing: .newItem) {}

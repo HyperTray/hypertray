@@ -2,11 +2,30 @@ import SwiftUI
 import WebKit
 
 /// Render the HyperTray logo, including its two independently animated lenses.
-struct AnimatedLogo: NSViewRepresentable {
+struct AnimatedLogo: View {
+    private static let still = AppResources.url(forResource: "hyper-logo-animated", withExtension: "svg")
+        .flatMap { NSImage(contentsOf: $0) }
+
+    var body: some View {
+        ZStack {
+            if let still = Self.still {
+                Image(nsImage: still).resizable().accessibilityHidden(true)
+            }
+            LogoAnimation()
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+private struct LogoAnimation: NSViewRepresentable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    final class Coordinator {
+    final class Coordinator: NSObject, WKNavigationDelegate {
         var lastReduceMotion: Bool?
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            webView.alphaValue = 1
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -17,6 +36,8 @@ struct AnimatedLogo: NSViewRepresentable {
         preferences.allowsContentJavaScript = false
         configuration.defaultWebpagePreferences = preferences
         let view = WKWebView(frame: .zero, configuration: configuration)
+        view.alphaValue = 0
+        view.navigationDelegate = context.coordinator
         view.underPageBackgroundColor = .clear
         view.setAccessibilityElement(false)
         return view

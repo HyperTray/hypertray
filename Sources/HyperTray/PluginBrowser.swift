@@ -8,7 +8,7 @@ struct PluginFields: View {
       ForEach($fields, id: \.key) { $field in
         VStack(alignment: .leading) {
           Text(field.label).font(.callout.weight(.medium))
-          TextField(field.key, text: $field.value).textFieldStyle(.roundedBorder)
+          TextField(field.key, text: $field.value).labelsHidden().textFieldStyle(EditorFieldStyle())
         }
       }
       Text("Settings are saved in plain text. Don’t enter passwords or tokens.")
@@ -40,7 +40,7 @@ struct PluginBrowser: View {
             message = ""
           }
         }
-        Text("Community Plugins").font(.title2.bold())
+        Label("Community Plugins", systemImage: "puzzlepiece.extension.fill").font(.title2.bold())
         Spacer()
         Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
       }
@@ -57,8 +57,7 @@ struct PluginBrowser: View {
           Button("Import xbar File…", action: importFile)
           Button("Reload") { load() }
         }.disabled(loading)
-        TextField(xbar ? "Search xbar by filename or category" : "Search plugins", text: $query)
-          .textFieldStyle(.roundedBorder)
+        LibrarySearchField(title: xbar ? "Search xbar by filename or category" : "Search plugins", query: $query)
         if loading {
           ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -97,18 +96,22 @@ struct PluginBrowser: View {
       if xbar ? paths.isEmpty : matches.isEmpty {
         Text("No matching plugins").foregroundStyle(.secondary)
       }
-    }.listStyle(.inset)
+    }.listStyle(.inset).clipShape(RoundedRectangle(cornerRadius: 12))
   }
 
   private func row(_ title: String, _ detail: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      HStack {
+      HStack(spacing: 12) {
+        Image(systemName: xbar ? "terminal" : "puzzlepiece.extension.fill")
+          .font(.title3).foregroundStyle(.tint)
+          .frame(width: 34, height: 34)
+          .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
         VStack(alignment: .leading, spacing: 4) {
           Text(title).font(.headline)
           Text(detail).font(.callout).foregroundStyle(.secondary)
         }
         Spacer()
-        Image(systemName: "chevron.right").foregroundStyle(.secondary)
+        Image(systemName: "chevron.right").font(.callout.bold()).foregroundStyle(.tertiary)
       }.padding(.vertical, 6).contentShape(Rectangle())
     }.buttonStyle(.plain)
   }

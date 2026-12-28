@@ -1,5 +1,43 @@
 import SwiftUI
 
+private struct MonitorHeading: View {
+    let automation: Automation
+    let detail: String
+
+    var body: some View {
+        let color = Color(nsColor: NSColor(hex: automation.color))
+        HStack(spacing: 12) {
+            Glyph(name: automation.icon, size: 23)
+                .foregroundStyle(color)
+                .frame(width: 44, height: 44)
+                .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(automation.name).font(.headline).lineLimit(1)
+                Text(detail).font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct DeviceStatusRow: View {
+    let device: DeviceCheck
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: device.connected ? "checkmark.circle.fill" : "minus.circle")
+                .foregroundStyle(device.connected ? Color.green : Color.secondary)
+            Text(device.name).lineLimit(1)
+            Spacer(minLength: 4)
+            Text(device.connected ? "On" : "Off").fontWeight(.medium).foregroundStyle(.secondary)
+        }
+        .font(.callout)
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
 struct StatusPopover: View {
     @EnvironmentObject var store: Store
     let id: UUID
@@ -7,41 +45,26 @@ struct StatusPopover: View {
         VStack(alignment: .leading, spacing: 12) {
             if let automation = store.automations.first(where: { $0.id == id }) {
                 if automation.kind == .ping {
-                    Text(automation.name).font(.headline)
                     let samples = store.history.pingSamples(host: automation.host)
-                    Text(store.results[id]?.detail ?? automation.host).font(.caption).foregroundStyle(.secondary)
+                    MonitorHeading(automation: automation, detail: store.results[id]?.detail ?? automation.host)
                     PingDetails(samples: samples, color: Color(nsColor: NSColor(hex: automation.color)), threshold: automation.thresholdMode ? automation.threshold : nil)
                 } else if automation.kind == .usb {
                     let checks = store.results[id]?.deviceChecks ?? []
-                    HStack(spacing: 12) {
-                        Glyph(name: automation.icon, size: 20).foregroundColor(Color(nsColor: NSColor(hex: automation.color)))
-                            .frame(width: 44, height: 44).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(automation.name).font(.headline).lineLimit(1)
-                            Text(checks.isEmpty ? "No devices selected" : "\(checks.filter(\.connected).count) of \(checks.count) devices connected").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+                    MonitorHeading(automation: automation, detail: checks.isEmpty ? "No devices selected" : "\(checks.filter(\.connected).count) of \(checks.count) devices connected")
                     if checks.isEmpty {
                         emptyState("No devices", description: "Add USB devices to start monitoring.")
                     } else {
                         ScrollView {
                             VStack(spacing: 6) {
                                 ForEach(checks) { device in
-                                    HStack(spacing: 10) {
-                                        Circle().fill(device.connected ? .green : .gray).frame(width: 8, height: 8)
-                                        Text(device.name).lineLimit(1); Spacer(minLength: 4)
-                                        Text(device.connected ? "on" : "off").fontWeight(.semibold).foregroundStyle(device.connected ? Color.green : Color.secondary)
-                                    }.font(.caption).padding(.horizontal, 12).padding(.vertical, 8)
-                                        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                                    DeviceStatusRow(device: device)
                                 }
                             }
                         }.frame(height: min(224, CGFloat(checks.count * 38)))
                     }
                 } else {
-                    Text(automation.name).font(.headline)
                     let checks = store.results[id]?.siteChecks ?? []
-                    Text(checks.isEmpty ? "No sites added" : "\(checks.filter(\.ok).count)/\(checks.count) up · last 24h")
-                        .font(.caption).foregroundStyle(.secondary)
+                    MonitorHeading(automation: automation, detail: checks.isEmpty ? "No sites added" : "\(checks.filter(\.ok).count)/\(checks.count) up · last 24h")
                     if checks.isEmpty {
                         emptyState("No sites", description: "Add websites to start tracking uptime.")
                     } else {
@@ -53,7 +76,7 @@ struct StatusPopover: View {
                                         Text(SiteInput.displayLabel(check.url)).lineLimit(1).truncationMode(.middle)
                                         Spacer(minLength: 8)
                                         Text(store.history.availability(url: check.url).map { String(format: "%.1f%%", $0) } ?? "—").monospacedDigit().foregroundStyle(.secondary)
-                                    }.font(.caption)
+                                    }.font(.callout).frame(height: 18)
                                 }
                             }
                         }.frame(height: min(224, CGFloat(checks.count * 22)))
@@ -84,18 +107,7 @@ struct USBStatusMenuContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let automation {
-                HStack(spacing: 12) {
-                    Glyph(name: automation.icon, size: 20)
-                        .foregroundColor(Color(nsColor: NSColor(hex: automation.color)))
-                        .frame(width: 44, height: 44)
-                        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(automation.name).font(.headline).lineLimit(1)
-                        Text(checks.isEmpty ? "No devices selected" : "\(checks.filter(\.connected).count) of \(checks.count) devices connected")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                }
+                MonitorHeading(automation: automation, detail: checks.isEmpty ? "No devices selected" : "\(checks.filter(\.connected).count) of \(checks.count) devices connected")
 
                 if checks.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -108,18 +120,7 @@ struct USBStatusMenuContent: View {
                 } else {
                     VStack(spacing: 6) {
                         ForEach(checks) { device in
-                            HStack(spacing: 10) {
-                                Circle().fill(device.connected ? .green : .gray).frame(width: 8, height: 8)
-                                Text(device.name).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(device.connected ? "on" : "off")
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(device.connected ? Color.green : Color.secondary)
-                            }
-                            .font(.caption)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                            DeviceStatusRow(device: device)
                         }
                     }
                 }
@@ -191,7 +192,8 @@ struct PingDetails: View {
     private func metric(_ title: String, _ value: Double?) -> some View {
         VStack(alignment: .leading) {
             Text(title).foregroundStyle(.secondary)
-            Text(value.map { String(format: "%.0f ms", $0) } ?? "—").monospacedDigit()
+            Text(value.map { String(format: "%.0f ms", $0) } ?? "—")
+                .font(.body.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
         }.font(.caption).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -207,20 +209,35 @@ struct PingChart: View {
             let maximum = values.max() ?? 20
             let ceiling = max(20, ceil(max(maximum, threshold ?? 0) * 1.2 / 10) * 10)
             let chartHeight = max(0, size.height - 12)
+            for step in 1...3 {
+                let y = size.height * CGFloat(step) / 4
+                var grid = Path()
+                grid.move(to: CGPoint(x: 0, y: y))
+                grid.addLine(to: CGPoint(x: size.width, y: y))
+                context.stroke(grid, with: .color(.secondary.opacity(0.16)), lineWidth: 0.5)
+            }
             if let threshold {
                 var line = Path(); let y = 6 + chartHeight * (1 - threshold / ceiling)
                 line.move(to: CGPoint(x: 0, y: y)); line.addLine(to: CGPoint(x: size.width, y: y))
                 context.stroke(line, with: .color(.orange), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
             }
             let start = Date().addingTimeInterval(-900).timeIntervalSince1970
-            var path = Path(); var started = false
+            var path = Path()
+            var last: CGPoint?
             for sample in samples {
-                guard let value = sample.milliseconds else { started = false; continue }
+                guard let value = sample.milliseconds else { last = nil; continue }
                 let point = CGPoint(x: max(0, min(size.width, size.width * (sample.time.timeIntervalSince1970 - start) / 900)), y: 6 + chartHeight * (1 - value / ceiling))
-                if started { path.addLine(to: point) } else { path.move(to: point); started = true }
+                if last != nil { path.addLine(to: point) } else { path.move(to: point) }
+                last = point
             }
             context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-        }.background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 6))
+            if let last {
+                context.fill(Path(ellipseIn: CGRect(x: last.x - 6, y: last.y - 6, width: 12, height: 12)), with: .color(color.opacity(0.2)))
+                context.fill(Path(ellipseIn: CGRect(x: last.x - 3, y: last.y - 3, width: 6, height: 6)), with: .color(color))
+            }
+        }
+        .padding(.horizontal, 6)
+        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
             .accessibilityLabel("Ping latency over the last 15 minutes")
     }
 }

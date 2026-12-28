@@ -15,9 +15,9 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Picker("Theme", selection: $appearance) {
+            Picker("Appearance", selection: $appearance) {
                 ForEach(AppearanceChoice.allCases) { choice in Text(choice.label).tag(choice.rawValue) }
-            }.pickerStyle(.radioGroup).horizontalRadioGroupLayout()
+            }.pickerStyle(.segmented).frame(maxWidth: 420)
             Toggle(isOn: Binding(get: { loginStatus == .enabled || loginStatus == .requiresApproval }, set: updateLoginItem)) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Open at Login")
