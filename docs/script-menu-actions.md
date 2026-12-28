@@ -48,11 +48,13 @@ Each run replaces the previous list. Return up to 30 rows in the order you want 
 | `icon` | Optional Lucide name in kebab-case. |
 | `timestamp` | Optional ISO 8601 date and time with zone. Fractional seconds are accepted. Times less than seven days away appear relative to when the menu opened. Older entries show a calendar date. Invalid timestamps leave the time label blank. |
 
-To try a persistent log, copy [disk-history.sh](../examples/disk-history.sh) into a private writable folder, choose it as the monitor and set a 30-second interval. Each run adds a free-space reading at the top and keeps the latest five in `disk-history.tsv` beside the script. Reopen the menu after the next check to see a second reading. Delete that file to reset the history. Use a JSON encoder for arbitrary log messages or filenames.
+For a persistent log, open **Community Plugins** in HyperTray 1.3 or later and install [Disk history](https://hypertray.app/plugins/#history). To customize the script yourself, copy [disk-history.sh](../examples/disk-history.sh) into a private writable folder, choose it as the monitor and set a 30-second interval. Each run adds a free-space reading at the top and keeps the latest five in `disk-history.tsv` beside the script. Reopen the menu after the next check to see a second reading. Delete that file to reset the history. Use a JSON encoder for arbitrary log messages or filenames.
 
 ## Follow CI without keeping a browser tab open
 
 The screenshots show real runs of the [uv CI workflow](https://github.com/astral-sh/uv/actions). The latest state appears in your menu bar. Click it to compare branches and see when each run started.
+
+For a ready-made monitor with both buttons, sign in with `gh auth login`, open **Community Plugins** and select [GitHub Actions](https://hypertray.app/plugins/#ci). Enter the repository and workflow filename, review the files and choose **Install & Run**. To customize the scripts, use the manual setup below.
 
 1. Install GitHub CLI, sign in with `gh auth login` and copy the [three Bash files](../examples/github-actions/) to a folder you control.
 2. Select `status.sh` as the monitor. Set a 60-second interval and name it `astral-sh/uv · CI`. The monitor reads the three latest runs from GitHub with `gh run list`. It needs no local history file.

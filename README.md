@@ -16,7 +16,9 @@ See whether your USB gear is connected, whether a server is reachable, or whatev
 
 Choose **Community Plugins** in the sidebar. Search the [HyperTray catalog](https://github.com/HyperTray/plugins), select a monitor and fill in its settings. Expand the monitor and action files to review the code. If you trust it, choose **Install & Run**. The first check starts immediately. Select the new monitor to change settings, adjust its interval or pause it.
 
-Scripts run with your account permissions. Settings are plain text in the configuration file. Use authenticated tools such as the GitHub CLI instead of entering secrets. HyperTray copies the reviewed files into a separate folder per installation. Upstream changes never run automatically. Use **Show files in Finder** before deleting a monitor if you also want to remove its scripts and history.
+<img src="docs/images/community.png" width="580" alt="HyperTray plugin browser with the HyperTray and xbar libraries, search field and available monitors">
+
+Scripts run with your account permissions. Settings are plain text in the configuration file. Use authenticated tools such as the GitHub CLI instead of entering secrets. HyperTray copies the reviewed files into a separate folder per installation. Upstream changes never run automatically. Use **Show Files in Finder** before deleting a monitor if you also want to remove its scripts and history.
 
 ### xbar compatibility
 
@@ -54,11 +56,11 @@ Add a `menu` object to show more when someone clicks the item. For example:
 
 `menu.text` and `menu.items` are optional. Each row has a `title` and optional `detail`, `icon`, and ISO 8601 `timestamp`. Recent timestamps appear as relative time, and older timestamps appear as a date. The menu displays up to 30 rows in the order supplied. The menu bar still uses the top-level `text` and `icon`.
 
-HyperTray displays the rows from the latest run. To keep a log across runs, save the samples in your script and include them in each response. The [disk history example](examples/disk-history.sh) keeps the last five readings. See [history fields and timestamps](docs/script-menu-actions.md#show-a-history-of-recent-events).
+HyperTray displays the rows from the latest run. To keep a log across runs, save the samples in your script and include them in each response. Install [Disk history](https://hypertray.app/plugins/#history) from **Community Plugins** to skip the manual setup. The [disk history example](examples/disk-history.sh) keeps the last five readings. See [history fields and timestamps](docs/script-menu-actions.md#show-a-history-of-recent-events).
 
 ### Script menu actions
 
-Try the [GitHub Actions monitor](docs/script-menu-actions.md#follow-ci-without-keeping-a-browser-tab-open) to compare recent builds, open the last failure or copy a run URL.
+Install [GitHub Actions](https://hypertray.app/plugins/#ci) from **Community Plugins** or try the [custom GitHub Actions monitor](docs/script-menu-actions.md#follow-ci-without-keeping-a-browser-tab-open) to compare recent builds, open the last failure or copy a run URL.
 
 To put a button above the history, include its ID and label in the monitor’s output. Buttons also work without history.
 
@@ -91,7 +93,7 @@ open .build-app/HyperTray.app
 
 ## Configure it
 
-Create monitors in the app or edit `~/Library/Application Support/HyperTray/automations.json`. HyperTray reloads valid edits automatically. **Copy setup prompt** gives Codex, Claude Code, or another assistant the file path and format so you can set up a monitor from your terminal.
+Create monitors in the app or edit `~/Library/Application Support/HyperTray/automations.json`. HyperTray reloads valid edits automatically. **Copy Setup Prompt** gives Codex, Claude Code, or another assistant the file path and format so you can set up a monitor from your terminal.
 
 Settings stay on your Mac. HyperTray has no account or analytics. Monitors use the network for the hosts you configure, and update checks use GitHub Releases.
 
