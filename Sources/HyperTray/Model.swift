@@ -24,6 +24,7 @@ struct Automation: Codable, Identifiable, Equatable {
     var appName = ""
     var badgeCounter = true
     var scriptPath = ""
+    var plugin: PluginSettings?
     var scriptActions: [String: String]?
     init(kind: Kind) {
         self.kind = kind; self.name = kind.label; self.icon = "circle"

@@ -3,14 +3,14 @@ import SwiftUI
 enum ScriptActionStatus: Equatable {
     case running, success, result(String), failure(String)
 
-    static func execute(path: String, timeout: TimeInterval = 5) -> Self {
+    static func execute(path: String, timeout: TimeInterval = 5, variables: [String: String] = [:]) -> Self {
         do {
             try Task.checkCancellation()
             guard path.hasPrefix("/"), !path.utf8.contains(0),
                   try FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType == .typeRegular
             else { return .failure("Choose a regular Bash file by absolute path.") }
             try Task.checkCancellation()
-            let output = try runProcess("/bin/bash", ["--", path], timeout: timeout,
+            let output = try runProcess("/bin/bash", ["--", path], timeout: timeout, variables: variables,
                                         maxOutput: 1024, truncateOutput: true, shouldCancel: { Task.isCancelled })
             // Only explicitly marked output is safe to show in a shared menu.
             let prefix = "status:"
@@ -36,6 +36,7 @@ enum ScriptActionStatus: Equatable {
 /// One instance per monitor. Menu views are short-lived and can be rebuilt mid-run.
 @MainActor final class ScriptActions: ObservableObject {
     private let paths: [String: String]
+    private let variables: [String: String]
     @Published private(set) var available: [ScriptMenuContent.Action] = []
     @Published private(set) var statuses: [String: ScriptActionStatus] = [:]
     private var runs: [String: UUID] = [:]
@@ -49,7 +50,10 @@ enum ScriptActionStatus: Equatable {
         return pending
     }
 
-    init(paths: [String: String]) { self.paths = paths }
+    init(paths: [String: String], variables: [String: String] = [:]) {
+        self.paths = paths
+        self.variables = variables
+    }
 
     func update(_ actions: [ScriptMenuContent.Action]) {
         available = actions.filter { paths[$0.id] != nil }
@@ -71,8 +75,8 @@ enum ScriptActionStatus: Equatable {
         let token = UUID()
         runs[id] = token
         statuses[id] = .running
-        Self.workers[token] = Task.detached { [weak self] in
-            let result = ScriptActionStatus.execute(path: path)
+        Self.workers[token] = Task.detached { [weak self, variables] in
+            let result = ScriptActionStatus.execute(path: path, variables: variables)
             // AppKit runs a nested tracking loop while the status menu is open.
             RunLoop.main.perform(inModes: [.default, .eventTracking]) { [weak self] in
                 MainActor.assumeIsolated {

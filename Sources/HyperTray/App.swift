@@ -95,7 +95,7 @@ import Sparkle
             guard scheduled[id] == nil, desired[id] == automation else { continue }
             scheduled[id] = automation
             if automation.kind == .script, scriptActions[id] == nil {
-                scriptActions[id] = ScriptActions(paths: automation.scriptActions ?? [:])
+                scriptActions[id] = ScriptActions(paths: automation.scriptActions ?? [:], variables: automation.plugin?.environment ?? [:])
             }
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength); items[id] = item
             if automation.kind == .usb || automation.kind == .script {
@@ -186,7 +186,11 @@ import Sparkle
         button.contentTintColor = nil
         let statusTitle = presentation.title.isEmpty ? "" : (symbol == nil ? presentation.title : " " + presentation.title)
         button.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        button.title = statusTitle
+        if a.plugin?.xbar == true, let tint = presentation.tint {
+            button.attributedTitle = NSAttributedString(string: statusTitle, attributes: [.foregroundColor: NSColor(hex: tint)])
+        } else {
+            button.title = statusTitle
+        }
         button.toolTip = "\(a.name) — \(result.summary ?? result.detail)"
         if a.kind == .usb || a.kind == .script { return }
         guard a.kind != .ping && a.kind != .sites else { return }

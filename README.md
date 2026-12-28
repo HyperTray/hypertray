@@ -12,6 +12,20 @@ See whether your USB gear is connected, whether a server is reachable, or whatev
 
 ![HyperTray items in the menu bar showing a webcam, the weather, and a focus timer](docs/images/menu-bar.png)
 
+## Community plugins (1.3.0)
+
+Choose **Community Plugins** in the sidebar. Search the [HyperTray catalog](https://github.com/HyperTray/plugins), select a monitor and fill in its settings. Expand the monitor and action files to review the code. If you trust it, choose **Install & Run**. The first check starts immediately. Select the new monitor to change settings, adjust its interval or pause it.
+
+Scripts run with your account permissions. Settings are plain text in the configuration file. Use authenticated tools such as the GitHub CLI instead of entering secrets. HyperTray copies the reviewed files into a separate folder per installation. Upstream changes never run automatically. Use **Show files in Finder** before deleting a monitor if you also want to remove its scripts and history.
+
+### xbar compatibility
+
+Select **xbar** to search [upstream filenames and categories](https://github.com/matryer/xbar-plugins), or choose **Import xbar File…** for a local script. The details show available metadata, dependencies and editable VAR_ values. Install any required interpreters and command-line tools yourself.
+
+Single-file UTF-8 scripts with a shebang run directly. HyperTray uses the first status line (10 characters), shows up to 30 additional lines as read-only rows and flattens submenus. It ignores shell commands, links, images and interactive attributes in output. Script code itself can still run commands. Filename intervals are limited to 30 seconds through one day. The normal five-second timeout applies. Plugins that require companion files, very frequent updates or interactive menus may not work.
+
+To contribute, follow the [plugin format and review instructions](https://github.com/HyperTray/plugins#contribute-a-monitor).
+
 ## What it can monitor
 
 | Monitor | What you see |

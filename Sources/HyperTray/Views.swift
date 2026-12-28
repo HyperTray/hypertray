@@ -13,6 +13,7 @@ private let palette = ["#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#00C7BE", "#
 struct MainView: View {
     @EnvironmentObject var store: Store
     @State private var creation: Automation?
+    @State private var browsing = false
     var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: 16)
@@ -35,6 +36,7 @@ struct MainView: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }.background(pageColor)
+        .sheet(isPresented: $browsing) { PluginBrowser() }
         .onChange(of: store.selected) { selection in if selection != nil { creation = nil } }
         .overlay(alignment: .bottom) { if !store.message.isEmpty { Text(store.message).foregroundStyle(.red).padding().background(.regularMaterial) } }
     }
@@ -89,6 +91,10 @@ struct MainView: View {
                     }
                 }.padding(10)
             }
+            Divider()
+            Button { browsing = true } label: {
+                Label("Community Plugins…", systemImage: "puzzlepiece.extension")
+            }.buttonStyle(.plain).padding(14)
         }.background(panelColor)
     }
 }
@@ -224,6 +230,10 @@ struct EditorView: View {
         return isNew ? "Save to start monitoring" : (result?.summary ?? result?.detail.components(separatedBy: "\n").first ?? "Checking…")
     }
     private func saveDraft() {
+        if let plugin = draft.plugin, !plugin.xbar, plugin.fields.contains(where: { $0.value.isEmpty }) {
+            validationMessage = "Fill in all plugin settings."
+            return
+        }
         if draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft.name = automation.name }
         if draft.kind == .script { draft.interval = min(86_400, max(30, draft.interval.isFinite ? draft.interval : 60)) }
         if draft.kind == .ping {
@@ -359,11 +369,19 @@ struct EditorView: View {
                 Button("Request Accessibility access") { let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary; _ = AXIsProcessTrustedWithOptions(options) }
             }
         case .script:
+            if let plugin = draft.plugin {
+                section(plugin.xbar ? "xbar compatibility" : "Community plugin", subtitle: plugin.source + " · " + plugin.version) {
+                    PluginFields(fields: Binding(get: { draft.plugin?.fields ?? [] }, set: { draft.plugin?.fields = $0 }))
+                    Button("Show files in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: draft.scriptPath)]) }
+                }
+            }
             section("Script") {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack { Text("Run any bash script on a timer — its JSON output drives the menu bar."); Link("See the scripting docs", destination: URL(string: "https://hypertray.app/docs/scripts")!) }.font(.caption).foregroundStyle(.secondary)
-                    settingRow("Script path", subtitle: "Absolute path to a bash script.") { HStack { TextField("/Users/you/status.sh", text: $draft.scriptPath).textFieldStyle(.roundedBorder); Button("Choose…") { let panel = NSOpenPanel(); panel.canChooseDirectories = false; if panel.runModal() == .OK { draft.scriptPath = panel.url?.path ?? "" } } }.frame(maxWidth: 300) }
-                    Divider()
+                    if draft.plugin == nil {
+                        HStack { Text("Run any bash script on a timer — its JSON output drives the menu bar."); Link("See the scripting docs", destination: URL(string: "https://hypertray.app/docs/scripts")!) }.font(.caption).foregroundStyle(.secondary)
+                        settingRow("Script path", subtitle: "Absolute path to a bash script.") { HStack { TextField("/Users/you/status.sh", text: $draft.scriptPath).textFieldStyle(.roundedBorder); Button("Choose…") { let panel = NSOpenPanel(); panel.canChooseDirectories = false; if panel.runModal() == .OK { draft.scriptPath = panel.url?.path ?? "" } } }.frame(maxWidth: 300) }
+                        Divider()
+                    }
                     settingRow("Configure from a prompt", subtitle: "Copy instructions for creating or editing monitors in the configuration file.") {
                         CopySetupPromptButton()
                     }
@@ -371,32 +389,34 @@ struct EditorView: View {
                     settingRow("Run every", subtitle: "How often to run the script. Minimum 30 seconds.") { HStack { TextField("Interval", value: $draft.interval, format: .number).textFieldStyle(.roundedBorder).frame(width: 90); Text("seconds").foregroundStyle(.secondary) } }
                 }
             }
-            section("Menu actions", subtitle: "Only link Bash files you trust. Use the same ID in menu.actions.") {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach((draft.scriptActions ?? [:]).keys.sorted(), id: \.self) { id in
+            if draft.plugin?.xbar != true {
+                section("Menu actions", subtitle: "Only link Bash files you trust. Use the same ID in menu.actions.") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach((draft.scriptActions ?? [:]).keys.sorted(), id: \.self) { id in
+                            HStack {
+                                Text(id).fontWeight(.medium)
+                                Text(draft.scriptActions?[id] ?? "").lineLimit(1).truncationMode(.middle)
+                                    .foregroundStyle(.secondary).textSelection(.enabled)
+                                Spacer()
+                                Button("Remove") { draft.scriptActions?.removeValue(forKey: id) }
+                            }
+                        }
                         HStack {
-                            Text(id).fontWeight(.medium)
-                            Text(draft.scriptActions?[id] ?? "").lineLimit(1).truncationMode(.middle)
-                                .foregroundStyle(.secondary).textSelection(.enabled)
-                            Spacer()
-                            Button("Remove") { draft.scriptActions?.removeValue(forKey: id) }
+                            TextField("Action ID", text: $actionID).textFieldStyle(.roundedBorder)
+                            Button("Choose script…") {
+                                let panel = NSOpenPanel()
+                                panel.canChooseDirectories = false
+                                guard panel.runModal() == .OK, let url = panel.url else { return }
+                                var paths = draft.scriptActions ?? [:]
+                                paths[actionID] = url.path
+                                draft.scriptActions = paths
+                                actionID = ""
+                            }
+                            .disabled(!ScriptMenuContent.Action.validID(actionID) || draft.scriptActions?[actionID] != nil)
                         }
+                        Text("Use a unique ID of 1–64 letters (A–Z, a–z), digits, underscores or hyphens.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
-                    HStack {
-                        TextField("Action ID", text: $actionID).textFieldStyle(.roundedBorder)
-                        Button("Choose script…") {
-                            let panel = NSOpenPanel()
-                            panel.canChooseDirectories = false
-                            guard panel.runModal() == .OK, let url = panel.url else { return }
-                            var paths = draft.scriptActions ?? [:]
-                            paths[actionID] = url.path
-                            draft.scriptActions = paths
-                            actionID = ""
-                        }
-                        .disabled(!ScriptMenuContent.Action.validID(actionID) || draft.scriptActions?[actionID] != nil)
-                    }
-                    Text("Use a unique ID of 1–64 letters (A–Z, a–z), digits, underscores or hyphens.")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }

@@ -3,7 +3,7 @@ import SwiftUI
 import ApplicationServices
 import Darwin
 
-func runProcess(_ executable: String, _ arguments: [String], timeout: TimeInterval = 5, input: String? = nil, maxOutput: Int = 1_048_576, allowNonzeroWithOutput: Bool = false, truncateOutput: Bool = false, shouldCancel: () -> Bool = { false }) throws -> String {
+func runProcess(_ executable: String, _ arguments: [String], timeout: TimeInterval = 5, variables: [String: String] = [:], input: String? = nil, maxOutput: Int = 1_048_576, allowNonzeroWithOutput: Bool = false, truncateOutput: Bool = false, shouldCancel: () -> Bool = { false }) throws -> String {
     let output = try ProcessStream(limit: maxOutput, keepTail: false)
     let errors = try ProcessStream(limit: 2048, keepTail: true)
     let inputURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -35,7 +35,7 @@ func runProcess(_ executable: String, _ arguments: [String], timeout: TimeInterv
     guard errorCode == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errorCode)) }
     let argv = ([executable] + arguments).map { strdup($0) } + [nil]
     defer { for pointer in argv { free(pointer) } }
-    let environment = ProcessInfo.processInfo.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+    let environment = ProcessInfo.processInfo.environment.merging(variables) { _, value in value }.map { strdup("\($0.key)=\($0.value)") } + [nil]
     defer { for pointer in environment { free(pointer) } }
     var pid: pid_t = 0
     errorCode = argv.withUnsafeBufferPointer { buffer in
@@ -146,10 +146,15 @@ enum Monitor {
             case .script:
                 guard !a.scriptPath.isEmpty else { return ResultState(detail: "Set a script path to start", summary: "No script selected") }
                 let result: String
-                do { result = try runProcess("/bin/bash", [a.scriptPath], allowNonzeroWithOutput: true, shouldCancel: { Task.isCancelled }) }
+                do {
+                    let xbar = a.plugin?.xbar == true
+                    result = try runProcess(xbar ? a.scriptPath : "/bin/bash", xbar ? [] : [a.scriptPath],
+                                            variables: a.plugin?.environment ?? [:],
+                                            allowNonzeroWithOutput: true, shouldCancel: { Task.isCancelled })
+                }
                 catch { return ResultState(detail: error.localizedDescription, icon: "circle-x", color: "#FF3B30", summary: error.localizedDescription) }
                 do {
-                    let output = try ScriptOutput.parse(Data(result.utf8))
+                    let output = try a.plugin?.xbar == true ? Xbar.parse(result) : ScriptOutput.parse(Data(result.utf8))
                     let summary = output.text.map { "Output: \($0)" } ?? "Ran successfully"
                     return ResultState(text: output.text ?? "", detail: summary, good: true, icon: output.icon,
                                        color: output.iconColor, level: .all, summary: summary, scriptMenu: output.menu)
