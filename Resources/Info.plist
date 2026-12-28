@@ -12,7 +12,7 @@
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Alik Khilazhev.</string>
 <key>NSAppleEventsUsageDescription</key><string>HyperTray reads Dock badges when you configure a Dock Badge automation.</string>
-<key>SUFeedURL</key><string>https://github.com/alikhil/hypertray/releases/latest/download/appcast.xml</string>
+<key>SUFeedURL</key><string>https://github.com/HyperTray/hypertray/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>OJJkBa8K+QaCLOyXNHeeqkUGwyA/04cjGeLvEyE/iaU=</string>
 <key>SUEnableAutomaticChecks</key><true/>
 </dict></plist>

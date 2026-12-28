@@ -60,7 +60,7 @@ ARCHIVE_NAME="HyperTray-$VERSION.zip"
 NOTES_NAME="HyperTray-$VERSION.md"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$RELEASE_DIR/$ARCHIVE_NAME"
 cp "$NOTES_SOURCE" "$RELEASE_DIR/$NOTES_NAME"
-DOWNLOAD_PREFIX="https://github.com/alikhil/hypertray/releases/download/$RELEASE_TAG/"
+DOWNLOAD_PREFIX="https://github.com/HyperTray/hypertray/releases/download/$RELEASE_TAG/"
 SPARKLE_TOOLS="$PWD/.build/artifacts/sparkle/Sparkle/bin"
 APPCAST_ARGS=(
   --download-url-prefix "$DOWNLOAD_PREFIX"

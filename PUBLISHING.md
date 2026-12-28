@@ -9,7 +9,7 @@ GitHub Actions builds and signs releases on a macOS runner. The runner sends the
 3. In GitHub, open **Actions → Release HyperTray → Run workflow** and select `main`. Enable **Publish immediately** to publish in the same run. Leave it off to create a draft for review.
 4. Check the release includes the signed and notarized DMG, the Sparkle ZIP, release notes, and `appcast.xml`. For a public release, download the DMG on a fresh macOS account and check that the app opens and **Check for Updates…** can reach the feed.
 
-The repository needs to be public for the feed at `https://github.com/alikhil/hypertray/releases/latest/download/appcast.xml` to work for users. A private repository can still create a draft. Before making the repository public, review the MIT license and third-party notices and scan the full Git history with `gitleaks git . --redact=100`.
+The repository needs to be public for the feed at `https://github.com/HyperTray/hypertray/releases/latest/download/appcast.xml` to work for users. A private repository can still create a draft. Before making the repository public, review the MIT license and third-party notices and scan the full Git history with `gitleaks git . --redact=100`.
 
 With GitHub CLI, start a draft with `gh workflow run release.yml --ref main`. Add `-f publish=true` to publish a new release. If a draft for that version already exists, publish it from its release page.
 
